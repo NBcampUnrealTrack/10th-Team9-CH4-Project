@@ -1,0 +1,33 @@
+{
+	"version": 1,
+	"changelists": [
+		{
+			"guid": "00000000000000000000000000000000",
+			"description": "Default Uncontrolled Changelist",
+			"files": [
+				"F:/UE5/StageNPC/Content/Stage4-2NPC/Materials/M_TA_Sample_Pedestal_01.uasset",
+				"F:/UE5/StageNPC/Content/Stage4-2NPC/Materials/M_TA_Sample_Statue_01.uasset",
+				"F:/UE5/StageNPC/Content/Stage4-2NPC/Models/SM_TA_Sample_Pedestal_01.uasset",
+				"F:/UE5/StageNPC/Content/Stage4-2NPC/Models/SM_TA_Sample_Statue_01.uasset",
+				"F:/UE5/StageNPC/Content/Stage4-2NPC/Textures/T_TA_Sample_Statue_01_Roughness.uasset",
+				"F:/UE5/StageNPC/Content/Stage4-2NPC/Textures/T_TA_Sample_Statue_01_Normal.uasset",
+				"F:/UE5/StageNPC/Content/Stage4-2NPC/Textures/T_TA_Sample_Statue_01_BaseColor.uasset",
+				"F:/UE5/StageNPC/Content/Stage4-2NPC/Textures/T_TA_Sample_Pedestal_01_Roughness.uasset",
+				"F:/UE5/StageNPC/Content/Stage4-2NPC/Textures/T_TA_Sample_Pedestal_01_Normal.uasset",
+				"F:/UE5/StageNPC/Content/Stage4-2NPC/Textures/T_TA_Sample_Pedestal_01_Metallic.uasset",
+				"F:/UE5/StageNPC/Content/Stage4-2NPC/Textures/T_TA_Sample_Pedestal_01_BaseColor.uasset",
+				"F:/UE5/StageNPC/Content/TA_Sample_Statue/Textures/T_TA_Sample_Pedestal_01_BaseColor.uasset",
+				"F:/UE5/StageNPC/Content/TA_Sample_Statue/Textures/T_TA_Sample_Pedestal_01_Metallic.uasset",
+				"F:/UE5/StageNPC/Content/TA_Sample_Statue/Textures/T_TA_Sample_Pedestal_01_Normal.uasset",
+				"F:/UE5/StageNPC/Content/TA_Sample_Statue/Textures/T_TA_Sample_Pedestal_01_Roughness.uasset",
+				"F:/UE5/StageNPC/Content/TA_Sample_Statue/Textures/T_TA_Sample_Statue_01_BaseColor.uasset",
+				"F:/UE5/StageNPC/Content/TA_Sample_Statue/Textures/T_TA_Sample_Statue_01_Normal.uasset",
+				"F:/UE5/StageNPC/Content/TA_Sample_Statue/Textures/T_TA_Sample_Statue_01_Roughness.uasset",
+				"F:/UE5/StageNPC/Content/TA_Sample_Statue/Models/SM_TA_Sample_Statue_01.uasset",
+				"F:/UE5/StageNPC/Content/TA_Sample_Statue/Models/SM_TA_Sample_Pedestal_01.uasset",
+				"F:/UE5/StageNPC/Content/TA_Sample_Statue/Materials/M_TA_Sample_Statue_01.uasset",
+				"F:/UE5/StageNPC/Content/TA_Sample_Statue/Materials/M_TA_Sample_Pedestal_01.uasset"
+			]
+		}
+	]
+}
