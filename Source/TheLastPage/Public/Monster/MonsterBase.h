@@ -1,0 +1,200 @@
+﻿#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "Engine/DataTable.h"
+#include "MonsterBase.generated.h"
+
+// 전방 선언: 헤더에서는 포인터로만 쓰므로 include 대신 선언만 해서 컴파일 속도를 아낀다.
+class AMonsterBase;
+class USphereComponent;
+class UAnimMontage;
+
+/*
+ * 몬스터가 죽었을 때 방송(Broadcast)하는 델리게이트.
+ * - Dynamic Multicast: 여러 곳에서 동시에 구독할 수 있고, BP에서도 바인딩 가능.
+ * - 사용처 예시: 스테이지 클리어 판정(몬스터 전멸 체크), 스포너(남은 수 관리), 퀘스트 카운트 등.
+ * - 파라미터로 죽은 몬스터 자신을 넘겨서, 구독하는 쪽이 "누가 죽었는지" 알 수 있게 한다.
+*/
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMonsterDied, AMonsterBase*, DeadMonster);
+
+USTRUCT(BlueprintType)
+struct FMonsterStatRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	// 최대 체력. 스폰 시 CurrentHP가 이 값으로 채워짐. (기획서: 1스테이지 일반 150)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) 
+	float MaxHP = 150.f;
+
+	// 공격 1회당 플레이어에게 주는 피해량. (기획서: 1스테이지 일반 50)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) 
+	float AttackDamage = 50.f;
+
+	// 공격과 공격 사이 대기 시간(초). BT의 Cooldown/Wait 등에서 사용. (기획서: 1스테이지 일반 2초)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) 
+	float AttackInterval = 2.f;
+
+	// 이 거리(2D, cm) 안에 플레이어가 들어오면 공격을 시작. 기획서에 없어서 임의 값.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) 
+	float AttackRange = 150.f;
+
+	// 이동 속도. BeginPlay에서 CharacterMovement의 MaxWalkSpeed에 적용된다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) 
+	float MoveSpeed = 300.f;
+
+	// 사망 시 스킬 책(서적) 드랍 확률. 0.0~1.0. (기획서: 일반 0.1 = 10%, 정예 1.0 = 확정)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) 
+	float BookDropChance = 0.1f;
+};
+
+UCLASS()
+class THELASTPAGE_API AMonsterBase : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	// 생성자: 컴포넌트 생성, 이동/회전 기본 설정 등 "에디터에서도 보여야 하는" 초기값을 설정함.
+	AMonsterBase();
+
+	/*
+	 * 언리얼 기본 데미지 함수 오버라이드.
+	 * - 플레이어 쪽에서 UGameplayStatics::ApplyDamage(몬스터, 데미지, ...)를 호출하면 여기로 들어옴.
+	 * - 체력을 깎고, 남은 체력에 따라 OnHit(피격) 또는 Die(사망)를 호출.
+	 * - 반환값: 실제로 적용된 데미지 (이미 죽었으면 0).
+	 * ※ 캐릭터 담당이 데미지를 인터페이스 방식으로 주기로 하면 이 부분을 그쪽에 맞춰 바꿈.
+	*/
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+
+	// 죽었는지 여부. BT Decorator나 플레이어 타겟팅에서 "죽은 몬스터 무시"할 때 사용.
+	UFUNCTION(BlueprintPure, Category = "Monster") 
+	bool IsDead() const { return bIsDead; }
+
+	// 현재 체력. HP바 UI 등에서 사용.
+	UFUNCTION(BlueprintPure, Category = "Monster") 
+	float GetCurrentHP() const { return CurrentHP; }
+
+	// 현재 적용된 스탯 전체. BT Task에서 사거리/공격력/공격 간격을 꺼내 쓸 때 사용.
+	UFUNCTION(BlueprintPure, Category = "Monster") 
+	const FMonsterStatRow& GetStats() const { return Stats; }
+
+	/*
+	 * 다른 액터까지의 수평 거리(Z 무시).
+	 * - 탑뷰에서는 키 차이나 바닥 높이 차이 때문에 3D 거리를 쓰면
+	 *   "붙어 있는데 사거리 밖"으로 판정되는 버그가 생기기 쉬워서 2D 거리를 사용.
+	 * - Other가 nullptr이면 아주 큰 값을 돌려줘서 "사거리 밖"으로 처리되게 함.
+	*/
+	UFUNCTION(BlueprintPure, Category = "Monster") 
+	float GetDistance2DTo(const AActor* Other) const;
+
+	// 사망 알림. 다른 클래스에서 OnMonsterDied.AddDynamic(this, &내클래스::함수)로 구독.
+	UPROPERTY(BlueprintAssignable, Category = "Monster") 
+	FOnMonsterDied OnMonsterDied;
+
+protected:
+	// 게임 시작(스폰) 시 1회 호출. 여기서 DataTable 스탯을 읽음.
+	virtual void BeginPlay() override;
+
+	/*
+	 * 피격 시 호출 (죽지 않았을 때만).
+	 * - 기본: 피격 번쩍임 + 피격 몽타주.
+	 * - virtual이라 자식에서 오버라이드 가능. (예: 보스는 피격 몽타주 없이 번쩍임만 / 페이즈 체크 추가)
+	 *   오버라이드할 때 Super::OnHit(...)를 호출하면 기본 연출은 유지.
+	*/
+	virtual void OnHit(float Damage, AActor* DamageCauser);
+
+	/*
+	 * 체력이 0이 되면 1회 호출.
+	 * 순서: 사망 플래그 → 이동/콜리전 끄기 → AI 컨트롤러 분리(BT 정지) → 사망 몽타주
+	 *       → 드랍 → 사망 알림 방송 → 일정 시간 뒤 액터 제거.
+	 * - Killer: 막타를 친 액터 (킬 카운트 등에 쓸 수 있게 넘겨둠).
+	*/
+	virtual void Die(AActor* Killer);
+
+	/*
+	 * 사망 시 드랍 처리.
+	 * - Stats.BookDropChance 확률로 BookDropClass를 몬스터 위치에 스폰함.
+	 * - 봉인문 조각은 "스테이지 클리어 시" 드랍이라 여기서 처리하지 않음.
+	*/
+	virtual void SpawnDrops();
+
+	// StatTable에서 StatRowName 행을 찾아 Stats에 복사하고, 체력/이동 속도를 초기화.
+	void LoadStats();
+
+	// 메시 머티리얼의 HitFlash 파라미터를 1로 올렸다가 HitFlashDuration 뒤에 0으로 되돌림.
+	void PlayHitFlash();
+
+	// PlayHitFlash의 타이머가 끝나면 호출되어 번쩍임을 끔.
+	void ClearHitFlash();
+
+	/*
+	 * 마우스 커서 타겟팅 전용 콜리전.
+	 * - 탑뷰에서는 몬스터가 작아서 이동용 캡슐만으로는 커서를 올리기 어려움.
+	 * - 그래서 캡슐보다 큰 구체를 따로 달고, 커서 판정 채널(Visibility)만 Block.
+	 * - 이동/물리 충돌에는 영향을 주지 않는다(QueryOnly + 나머지 채널 Ignore).
+	*/
+	UPROPERTY(VisibleAnuywhere, BlueprintReadOnly, Category = "Monster|Component")
+	TObjectPtr<USphereComponent> TargetingCollision;
+
+	// ---------------- Stat ----------------
+
+	// 스탯을 읽어올 DataTable 에셋. 자식 BP의 디테일 패널에서 지정.
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|Stat") 
+	TObjectPtr<UDataTable> StatTable;
+
+	// DataTable에서 읽을 행 이름. 예: "Stage1_Normal"
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|Stat") 
+	FName StatRowName;
+
+	// 실제로 적용 중인 스탯. 게임 중 디테일 패널에서 값 확인용(VisibleInstanceOnly = 수정 불가, 보기만).
+	UPROPERTY(VisibleInstanceOnly, Category = "Monster|Stat") 
+	FMonsterStatRow Stats;
+
+	// 현재 체력.
+	UPROPERTY(VisibleInstanceOnly, Category = "Monster|Stat") 
+	float CurrentHP = 0.f;
+
+	// 사망 여부. 죽은 뒤 데미지를 또 받거나 Die가 두 번 불리는 걸 막기.
+	UPROPERTY(VisibleInstanceOnly, Category = "Monster|Stat") 
+	bool bIsDead = false;
+
+	// ---------------- Animation ----------------
+
+	// 피격 시 재생할 몽타주. 비워두면 재생하지 않음.
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|Animation") 
+	TObjectPtr<UAnimMontage> HitMontage;
+
+	// 사망 시 재생할 몽타주. 비워두면 재생하지 않음.
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|Animation") 
+	TObjectPtr<UAnimMontage> DeathMontage;
+
+	// 사망 후 액터가 사라지기까지의 시간(초). 사망 몽타주 길이보다 약간 길게 잡음.
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|Animation") 
+	float DeathDestroyDelay = 3.f;
+
+	// ---------------- Feedback ----------------
+	
+	// 탑뷰는 몬스터가 작게 보여서 피격 애니메이션만으로는 맞았는지 잘 안 보임. 그래서 번쩍임을 추가.
+
+	// 몬스터 머티리얼 안의 Scalar 파라미터 이름. 머티리얼에 이 이름의 파라미터가 있어야 동작함.
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|Feedback") 
+	FName HitFlashParamName = TEXT("HitFlash");
+
+	// 번쩍임 유지 시간(초).
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|Feedback")
+	float HitFlashDuration = 0.1f;
+
+	// ---------------- Drop ----------------
+
+	// 드랍할 스킬 책 액터 클래스. 오브젝트 담당이 만든 BP를 지정. 비워두면 드랍하지 않음.
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|Drop")
+	TSubclassOf<AActor> BookDropClass;
+
+private:
+
+	// 피격 번쩍임을 끄는 타이머 핸들. 연속으로 맞으면 타이머가 갱신되어 번쩍임이 이어짐.
+	FTimerHandle HitFlashTimer;
+	
+	
+
+};
