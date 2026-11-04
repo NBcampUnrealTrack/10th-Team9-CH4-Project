@@ -133,7 +133,7 @@ protected:
 	 * - 그래서 캡슐보다 큰 구체를 따로 달고, 커서 판정 채널(Visibility)만 Block.
 	 * - 이동/물리 충돌에는 영향을 주지 않는다(QueryOnly + 나머지 채널 Ignore).
 	*/
-	UPROPERTY(VisibleAnuywhere, BlueprintReadOnly, Category = "Monster|Component")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Monster|Component")
 	TObjectPtr<USphereComponent> TargetingCollision;
 
 	// ---------------- Stat ----------------
@@ -194,7 +194,5 @@ private:
 
 	// 피격 번쩍임을 끄는 타이머 핸들. 연속으로 맞으면 타이머가 갱신되어 번쩍임이 이어짐.
 	FTimerHandle HitFlashTimer;
-	
-	
 
 };
