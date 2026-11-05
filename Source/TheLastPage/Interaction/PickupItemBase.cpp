@@ -1,4 +1,5 @@
 ﻿#include "Interaction/PickupItemBase.h"
+#include "Components/SphereComponent.h"
 
 APickupItemBase::APickupItemBase()
 {
@@ -7,30 +8,39 @@ APickupItemBase::APickupItemBase()
 	SceneComp = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	SetRootComponent(SceneComp);
 
+	// 겹친 서적 범위 지정용 콜리전
+	SphereComp = CreateDefaultSubobject<USphereComponent>(TEXT("SphereCollision"));
+	SphereComp->SetupAttachment(SceneComp);
+	SphereComp->SetSphereRadius(50.f);
+
+	// 콜리전 설정 세팅
+	// 물리 충돌 없이 감지만 수행
+	SphereComp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	// 이 Sphere를 WorldDynamic 객체로 분류(어떤 채널에 반응할지)
+	SphereComp->SetCollisionObjectType(ECC_WorldDynamic);
+	// 모든 채널을 일단 무시
+	SphereComp->SetCollisionResponseToAllChannels(ECR_Ignore);
+	// WorldDynamic 객체와 겹침 허용(그 채널에 어떻게 반응할지)
+	SphereComp->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
+	// Overlap 이벤트 생성 활성화
+	SphereComp->SetGenerateOverlapEvents(true);
+
 	StaticMeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BookMesh"));
 	StaticMeshComp->SetupAttachment(SceneComp);
+	StaticMeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
+// F키 상호작용 시 호출되는 함수
+// 스킬북이 아닌 None 타입은 제외하고 겹친 책 탐색 실행
 void APickupItemBase::Interact_Implementation(AActor* Interactor)
 {
-	switch (ItemType)
+	if (SkillBookType == ESkillBookType::None)
 	{
-	case EPickupItemType::SkillBook:
-		// 스킬북일 때 실행
-		if (SkillBookType == ESkillBookType::None)
-		{
-			return;
-		}
-
-		break;
-
-	case EPickupItemType::SealScroll:
-		// 봉인문 스크롤일 때 실행
-		break;
-
-	default:
 		return;
 	}
+
+	PickupOverlappingItems();
+
 }
 
 bool APickupItemBase::CanInteract_Implementation(AActor* Interactor)
@@ -41,4 +51,55 @@ bool APickupItemBase::CanInteract_Implementation(AActor* Interactor)
 float APickupItemBase::GetInteractionAngle_Implementation()
 {
 	return InteractionAngle;
+}
+
+float APickupItemBase::GetInteractionDistance_Implementation()
+{
+	return InteractionDistance;
+}
+
+FText APickupItemBase::GetInteractionText_Implementation()
+{
+	return FText::FromString("스킬북 획득");
+}
+
+void APickupItemBase::PickupOverlappingItems()
+{
+	// 겹친 책을 담을 배열
+	TArray<AActor*> OverlappingBooks;
+
+	// 겹친 책을 담는다.
+	SphereComp->GetOverlappingActors(OverlappingBooks);
+
+	// 겹친 액터 목록에 자기 자신이 포함되지 않을 수 있으므로 직접 추가
+	// AddUnique를 사용해 중복 등록 방지
+	OverlappingBooks.AddUnique(this);
+
+	for (AActor* Item : OverlappingBooks)
+	{
+		// 겹친 액터가 스킬북 클래스인지 확인
+		// 다른 액터라면 건너뛰기
+		APickupItemBase* Book = Cast<APickupItemBase>(Item);
+		if (!Book)
+		{
+			continue;
+		}
+
+		if (Book->SkillBookType == ESkillBookType::None)
+		{
+			continue;
+		}
+
+		UE_LOG(LogTemp, Warning, TEXT("Pickup Book Type: %d"), static_cast<int32>(Book->SkillBookType));
+
+		// 아이템 관리 시스템 연동 예정
+		// 실제 함수명과 소속 클래스는 협의 후 변경
+
+		// bool bSuccess = ItemManager->TryAddItem(Book->SkillBookType);
+		//
+		//if (bSuccess)
+		//{
+		//	Book->Destroy();
+		//}
+	}
 }

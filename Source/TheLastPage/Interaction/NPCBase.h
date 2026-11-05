@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 // NPC가 공통 상호작용 인터페이스를 사용할 수 있도록 포함
 #include "Interaction/InteractableInterface.h"
+#include "Interaction/NPCDialogueTypes.h"
 #include "NPCBase.generated.h"
 
 struct FDialogueLine;
@@ -26,6 +27,12 @@ public:
 	// NPC가 허용하는 상호작용 방향의 각도 반환
 	virtual float GetInteractionAngle_Implementation() override;
 
+	// 실제 상호작용 허용 거리
+	virtual float GetInteractionDistance_Implementation() override;
+
+	// NPC 상호작용 UI 문구
+	virtual FText GetInteractionText_Implementation() override;
+
 protected:
 	virtual void BeginPlay() override;
 	
@@ -33,6 +40,10 @@ protected:
 	// NPC별로 블루프린트에서 설정할 수 있는 상호작용 허용 각도
 	UPROPERTY(EditDefaultsOnly, Category = "Interaction")
 	float InteractionAngle = 45.f;
+
+	// NPC 상호작용 거리
+	UPROPERTY(EditDefaultsOnly, Category = "Interaction")
+	float InteractionDistance = 250.f;
 
 	// NPC의 루트 컴포넌트
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
@@ -46,4 +57,6 @@ protected:
 	// FDialogueLine 구조체를 여러 개 저장하는 배열
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dialogue")
 	TArray<FDialogueLine> DialogueLines;
+
+	int32 CurrentDialogueIndex = 0;
 };

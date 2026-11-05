@@ -2,17 +2,26 @@
 #include "Interaction/InteractableInterface.h"
 
 #include "Engine/OverlapResult.h"
+#include "DrawDebugHelpers.h"
 // float 자료형이 표현할 수 있는 최댓값을 사용하기 위한 헤더
 #include "Math/NumericLimits.h"
 
 UInteractionComponent::UInteractionComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	PrimaryComponentTick.bCanEverTick = true;
 }
 
 void UInteractionComponent::BeginPlay()
 {
 	Super::BeginPlay();
+
+	GetWorld()->GetTimerManager().SetTimer(
+		UpdateTargetHandle,
+		this,
+		&UInteractionComponent::UpdateInteractionTarget,
+		0.1f,
+		true
+	);
 }
 
 // 주변 액터 탐색 및 상호작용 가능 여부 검사
@@ -58,6 +67,15 @@ AActor* UInteractionComponent::FindInteractionTarget()
 	// 충돌 검사 결과를 받아오기 위해 미리 만들어 둔 빈 배열
 	TArray<FOverlapResult> OverlapResults;
 
+	bool bHasOverlap = World->OverlapMultiByObjectType(
+		OverlapResults,					// 검색 결과를 저장할 배열
+		Owner->GetActorLocation(),		// 탐색 중심 위치
+		FQuat::Identity,				// 구체의 회전값 (구체는 회전해도 모양이 같음)
+		ObjectQueryParams,				// 검색할 Object Channel
+		SphereShape,					// 탐색할 구체 모양과 크기
+		QueryParams						// 자기 자신 제외 등 추가 조건
+	);
+
 	for (const FOverlapResult& Result : OverlapResults)
 	{
 		// 충돌 결과에서 액터 가져오기
@@ -92,8 +110,20 @@ AActor* UInteractionComponent::FindInteractionTarget()
 		// 대상까지의 거리 제곱 계산(정규화 전에 계산해야 함)
 		float DistanceSq = ToTarget.SizeSquared();
 
-		// 방향 비교를 위해 벡터 길이를 1로 정규화
+		float AllowedDistance = IInteractableInterface::Execute_GetInteractionDistance(TargetActor);
+
+		if (DistanceSq > FMath::Square(AllowedDistance))
+		{
+			continue;
+		}
+
+		// 높이 차이를 무시하고 수평 방향만 비교
+		ToTarget.Z = 0.f;
+		Forward.Z = 0.f;
+
+		// 방향 비교를 위해 벡터 길이를 1로 Z축 제거 후 정규화
 		ToTarget.Normalize();
+		Forward.Normalize();
 
 		// 플레이어 정면과 대상 방향이 얼마나 일치하는지 계산
 		float Dot = FVector::DotProduct(Forward, ToTarget);
@@ -162,8 +192,54 @@ bool UInteractionComponent::IsInteracting() const
 	return bIsInteracting;
 }
 
-//void UInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
-//{
-//	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-//}
+void UInteractionComponent::UpdateInteractionTarget()
+{
+	AActor* NewTarget = FindInteractionTarget();
 
+	if (CurrentTarget != NewTarget)
+	{
+		CurrentTarget = NewTarget;
+
+		OnInteractionTargetChanged.Broadcast(CurrentTarget.Get());
+
+		if (CurrentTarget)
+		{
+			UE_LOG(LogTemp, Log, TEXT("CurrentTarget: %s"), *CurrentTarget->GetName());
+		}
+		else
+		{
+			UE_LOG(LogTemp, Log, TEXT("상호작용 대상 없음"));
+		}
+	}
+}
+
+void UInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	
+	if (!bShowDebugRange || !GetWorld() || !GetOwner())
+	{
+		return;
+	}
+
+	DrawDebugSphere(
+		GetWorld(),
+		GetOwner()->GetActorLocation(),
+		InteractionRadius,
+		24,
+		FColor::Green,
+		false,
+		0.f,
+		0,
+		1.f
+	);
+}
+
+void UInteractionComponent::NotifyDialogueLine(const FDialogueLine& DialogueLine)
+{
+	OnDialogueLineChanged.Broadcast(DialogueLine);
+}
+void UInteractionComponent::NotifyDialogueEnded()
+{
+	OnDialogueEnded.Broadcast();
+}

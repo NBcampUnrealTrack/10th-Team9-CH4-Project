@@ -1,5 +1,6 @@
 ﻿#include "Interaction/NPCBase.h"
 #include "Interaction/NPCDialogueTypes.h"
+#include "Interaction/InteractionComponent.h"
 
 ANPCBase::ANPCBase()
 {
@@ -15,8 +16,36 @@ ANPCBase::ANPCBase()
 // NPC와 상호작용했을 때 실행되는 함수
 void ANPCBase::Interact_Implementation(AActor* Interactor)
 {
-	// 플레이어가 NPC와 상호작용했는지 확인하기 위한 임시 로그
-	UE_LOG(LogTemp, Log, TEXT("NPC Interacted: %s"), *GetName());
+	if (!IsValid(Interactor))
+	{
+		return;
+	}
+
+	UInteractionComponent* InteractionComp = Interactor->FindComponentByClass<UInteractionComponent>();
+	if (!IsValid(InteractionComp))
+	{
+		return;
+	}
+
+	if (DialogueLines.IsEmpty())
+	{
+		return;
+	}
+
+	if (DialogueLines.IsValidIndex(CurrentDialogueIndex))
+	{
+		const FDialogueLine& Dialogue = DialogueLines[CurrentDialogueIndex];
+
+		InteractionComp->NotifyDialogueLine(Dialogue);
+
+		CurrentDialogueIndex++;
+	}
+	else
+	{
+		InteractionComp->NotifyDialogueEnded();
+
+		CurrentDialogueIndex = 0;
+	}
 }
 
 // NPC가 현재 상호작용 가능한 상태인지 검사
@@ -31,6 +60,16 @@ float ANPCBase::GetInteractionAngle_Implementation()
 {
 	// NPC에 설정된 각도를 공통 상호작용 시스템에 전달
 	return InteractionAngle;
+}
+
+float ANPCBase::GetInteractionDistance_Implementation()
+{
+	return InteractionDistance;
+}
+
+FText ANPCBase::GetInteractionText_Implementation()
+{
+	return FText::FromString("대화하기");
 }
 
 void ANPCBase::BeginPlay()
