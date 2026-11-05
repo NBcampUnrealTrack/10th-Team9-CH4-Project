@@ -13,6 +13,10 @@ AMonsterBase::AMonsterBase()
 	// 몬스터의 판단은 BT가 하므로 매 프레임 Tick이 필요 없음. (마리 수가 많을 때 성능 절약)
 	PrimaryActorTick.bCanEverTick = false;
 
+	// 플레이어 쪽(커서 타겟팅 등)에서 적을 구분하는 태그.
+	// 베이스에 넣어서 모든 몬스터(일반/정예/보스)가 자동으로 가지게 한다.
+	Tags.Add(FName("Enemy"));
+
 	// 레벨에 직접 배치하든, 스포너로 스폰하든 AI Controller가 자동으로 빙의(Possess)하게 함.
 	// 기본값(PlacedInWorld)이면 스폰한 몬스터가 컨트롤러 없이 가만히 서 있는 문제가 생김.
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
@@ -132,6 +136,9 @@ void AMonsterBase::Die(AActor* Killer)
 	// 같은 프레임에 데미지가 여러 번 들어와도 사망 처리는 한 번만
 	if (bIsDead) return;
 	bIsDead = true;
+	// 플레이어 쪽 공격 대상 검사(CanBeDamaged)에서 죽은 몬스터가 걸러지게 함.
+	// → 시체를 때려서 MP/쿨타임만 소모되는 문제 방지
+	SetCanBeDamaged(false);
 
 	// 더 이상 움직이지 않게 이동을 끔.
 	GetCharacterMovement()->DisableMovement();
