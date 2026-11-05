@@ -1,8 +1,8 @@
 ﻿// TheLastPageGameMode.cpp
 
+#include "TheLastPageGameMode.h"
 #include "TheLastPageGameState.h"
 #include "Kismet/GameplayStatics.h"
-#include "TheLastPageGameMode.h"
 
 ATheLastPageGameMode::ATheLastPageGameMode()
 {
