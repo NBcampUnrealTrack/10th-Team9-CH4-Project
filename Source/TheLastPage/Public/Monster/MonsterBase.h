@@ -5,16 +5,17 @@
 #include "Engine/DataTable.h"
 #include "MonsterBase.generated.h"
 
-// 전방 선언: 헤더에서는 포인터로만 쓰므로 include 대신 선언만 해서 컴파일 속도를 아낀다.
+// 전방 선언: 헤더에서는 포인터로만 쓰므로 include 대신 선언만 해서 컴파일 속도를 아낌.
 class AMonsterBase;
 class USphereComponent;
 class UAnimMontage;
+class UBehaviorTree;
 
 /*
  * 몬스터가 죽었을 때 방송(Broadcast)하는 델리게이트.
  * - Dynamic Multicast: 여러 곳에서 동시에 구독할 수 있고, BP에서도 바인딩 가능.
  * - 사용처 예시: 스테이지 클리어 판정(몬스터 전멸 체크), 스포너(남은 수 관리), 퀘스트 카운트 등.
- * - 파라미터로 죽은 몬스터 자신을 넘겨서, 구독하는 쪽이 "누가 죽었는지" 알 수 있게 한다.
+ * - 파라미터로 죽은 몬스터 자신을 넘겨서, 구독하는 쪽이 "누가 죽었는지" 알 수 있게 함.
 */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMonsterDied, AMonsterBase*, DeadMonster);
 
@@ -87,13 +88,26 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Monster") 
 	float GetDistance2DTo(const AActor* Other) const;
 
+	// 이 몬스터가 실행할 Behavior Tree. AI Controller가 빙의할 때 꺼내서 실행함.
+	UFUNCTION(BlueprintPure, Category = "Monster") 
+	UBehaviorTree* GetBehaviorTree() const { return BehaviorTree; }
+
+	// 기본 공격 몽타주. BTTask_MeleeAttack에서 재생함.
+	UFUNCTION(BlueprintPure, Category = "Monster") 
+	UAnimMontage* GetAttackMontage() const { return AttackMontage; }
+
 	// 사망 알림. 다른 클래스에서 OnMonsterDied.AddDynamic(this, &내클래스::함수)로 구독.
 	UPROPERTY(BlueprintAssignable, Category = "Monster") 
 	FOnMonsterDied OnMonsterDied;
 
 protected:
-	// 게임 시작(스폰) 시 1회 호출. 여기서 DataTable 스탯을 읽음.
-	virtual void BeginPlay() override;
+	/*
+     *   컴포넌트 초기화가 끝난 직후 호출. BeginPlay보다 먼저 불림.
+     * - 몬스터는 이 시점(Super 안)에서 AI Controller가 빙의하고 BT가 시작됨.
+     * - 그래서 스탯을 BeginPlay가 아니라 여기서 Super보다 "먼저" 읽어야
+     *   컨트롤러/BT가 올바른 스탯(공격 간격 등)을 볼 수 있음.
+    */
+	virtual void PostInitializeComponents() override;
 
 	/*
 	 * 피격 시 호출 (죽지 않았을 때만).
@@ -136,6 +150,13 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Monster|Component")
 	TObjectPtr<USphereComponent> TargetingCollision;
 
+	// ---------------- AI ----------------
+
+	// 이 몬스터가 쓸 BT 에셋. 자식 BP에서 지정 (근접 = BT_Monster_Melee, 원거리 = BT_Monster_Ranged ...)
+	// 컨트롤러는 하나로 공유하고, 몬스터 종류마다 BT만 바꿔 끼우는 구조.
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|AI") 
+	TObjectPtr<UBehaviorTree> BehaviorTree;
+
 	// ---------------- Stat ----------------
 
 	// 스탯을 읽어올 DataTable 에셋. 자식 BP의 디테일 패널에서 지정.
@@ -159,6 +180,10 @@ protected:
 	bool bIsDead = false;
 
 	// ---------------- Animation ----------------
+
+	// 기본 공격 몽타주. 휘두르는 프레임에 AnimNotify(Monster Melee Hit)를 찍어둬야 데미지가 들어감.
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|Animation") 
+	TObjectPtr<UAnimMontage> AttackMontage;
 
 	// 피격 시 재생할 몽타주. 비워두면 재생하지 않음.
 	UPROPERTY(EditDefaultsOnly, Category = "Monster|Animation") 
