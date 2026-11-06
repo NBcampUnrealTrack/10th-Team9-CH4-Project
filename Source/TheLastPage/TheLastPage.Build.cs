@@ -1,4 +1,4 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+﻿// Copyright Epic Games, Inc. All Rights Reserved.
 
 using UnrealBuildTool;
 
@@ -17,6 +17,7 @@ public class TheLastPage : ModuleRules
 			"AIModule",
 			"NavigationSystem",
 			"StateTreeModule",
+			"GameplayTasks",
 			"GameplayStateTreeModule",
 			"Niagara",
 			"UMG",
