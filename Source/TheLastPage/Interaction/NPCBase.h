@@ -33,6 +33,9 @@ public:
 	// NPC 상호작용 UI 문구
 	virtual FText GetInteractionText_Implementation() override;
 
+	// NPC 외곽선
+	virtual bool ShouldShowInteractionOutline_Implementation() override;
+
 protected:
 	virtual void BeginPlay() override;
 	
@@ -49,9 +52,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USceneComponent> SceneComp;
 
-	// NPC의 석상 메시 컴포넌트
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
-	TObjectPtr<UStaticMeshComponent> StaticMeshComp;
+	//// NPC의 석상 메시 컴포넌트
+	//UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	//TObjectPtr<UStaticMeshComponent> StaticMeshComp;
 
 	// NPC가 보유한 대사 목록
 	// FDialogueLine 구조체를 여러 개 저장하는 배열

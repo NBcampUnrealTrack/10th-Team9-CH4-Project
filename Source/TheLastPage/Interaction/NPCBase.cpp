@@ -9,8 +9,8 @@ ANPCBase::ANPCBase()
 	SceneComp = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	SetRootComponent(SceneComp);
 
-	StaticMeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StatueMesh"));
-	StaticMeshComp->SetupAttachment(SceneComp);
+	/*StaticMeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StatueMesh"));
+	StaticMeshComp->SetupAttachment(SceneComp);*/
 }
 
 // NPC와 상호작용했을 때 실행되는 함수
@@ -70,6 +70,11 @@ float ANPCBase::GetInteractionDistance_Implementation()
 FText ANPCBase::GetInteractionText_Implementation()
 {
 	return FText::FromString("대화하기");
+}
+
+bool ANPCBase::ShouldShowInteractionOutline_Implementation()
+{
+	return true;
 }
 
 void ANPCBase::BeginPlay()
