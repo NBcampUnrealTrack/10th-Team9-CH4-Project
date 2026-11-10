@@ -9,6 +9,9 @@
 #include "Kismet/GameplayStatics.h"
 #include "DrawDebugHelpers.h"
 
+// 판정용 세로 높이(절반). 바닥에 있는 텔레그래프와 공중의 플레이어 캡슐 중심 사이 높이 차를 덮는다.
+static constexpr float HitHalfHeight = 300.f;
+
 ATelegraphActor::ATelegraphActor()
 {
 	// Tick은 쓰지만, StartTelegraph가 불리기 전까지는 꺼버림.
@@ -20,22 +23,41 @@ ATelegraphActor::ATelegraphActor()
 
 	Decal = CreateDefaultSubobject<UDecalComponent>(TEXT("Decal"));
 	Decal->SetupAttachment(Root);
-	// 데칼은 기본적으로 X축 방향으로 투영된다. Pitch -90으로 돌려서 바닥(아래)을 향하게 함.
+	// 데칼은 X축 방향으로 투영된다. Pitch -90으로 돌려서 바닥(아래)을 향하게 한다.
+	// 이렇게 돌리면 데칼 크기의 Y = 액터 옆방향(폭), Z = 액터 앞방향(길이)이 된다.
 	Decal->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
 }
 
 void ATelegraphActor::StartTelegraph(float InRadius, float InWarningTime, float InDamage)
 {
+	Shape = ETelegraphShape::Circle;
 	Radius = InRadius;
+
+	// 데칼 크기: X = 투영 깊이, Y/Z = 반지름
+	Decal->DecalSize = FVector(200.f, Radius, Radius);
+	BeginWarning(InWarningTime, InDamage);
+}
+
+void ATelegraphActor::StartRectangle(float InLength, float InWidth, float InWarningTime, float InDamage)
+{
+	Shape = ETelegraphShape::Rectangle;
+	HalfLength = InLength * 0.5f;
+	HalfWidth = InWidth * 0.5f;
+
+	// 데칼 크기: X = 투영 깊이, Y = 옆방향 절반 폭, Z = 앞방향 절반 길이 (Pitch -90 회전 기준)
+	Decal->DecalSize = FVector(200.f, HalfWidth, HalfLength);
+	BeginWarning(InWarningTime, InDamage);
+}
+
+void ATelegraphActor::BeginWarning(float InWarningTime, float InDamage)
+{
 	WarningTime = FMath::Max(InWarningTime, 0.01f);  // 0으로 나누기 방지
 	Damage = InDamage;
 	Elapsed = 0.f;
 
-	// 데칼 크기: X = 투영 깊이(위아래로 얼마나 닿을지), Y/Z = 가로/세로 반지름
-	Decal->DecalSize = FVector(200.f, Radius, Radius);
-	Decal->MarkRenderStateDirty();  // 런타임에 크기를 바꾸면 렌더 갱신을 알려줘야 반영됨.
+	Decal->MarkRenderStateDirty();  // 런타임에 크기를 바꾸면 렌더 갱신을 알려줘야 반영된다
 
-	// 머티리얼을 동적 인스턴스로 만들어야 Progress 값을 실시간으로 바꿀 수 있음.
+	// 동적 머티리얼이어야 Progress를 실시간으로 바꿀 수 있다.
 	if (DecalMaterial)
 	{
 		DecalMID = UMaterialInstanceDynamic::Create(DecalMaterial, this);
@@ -50,10 +72,7 @@ void ATelegraphActor::StartTelegraph(float InRadius, float InWarningTime, float 
 void ATelegraphActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (!bActive)
-	{
-		return;
-	}
+	if (!bActive) return;
 
 	// 진행도 0 → 1
 	Elapsed += DeltaSeconds;
@@ -73,54 +92,67 @@ void ATelegraphActor::Tick(float DeltaSeconds)
 	}
 }
 
+bool ATelegraphActor::IsInside(const AActor* Target) const
+{
+	if (!Target) return false;
+
+	if (Shape == ETelegraphShape::Circle)
+	{
+		// 원형: 중심에서의 2D 거리
+		return FVector::Dist2D(GetActorLocation(), Target->GetActorLocation()) <= Radius;
+	}
+
+	// 직사각형: 대상 위치를 "텔레그래프 기준 좌표"로 바꿔서 비교
+	// → 직사각형이 회전돼 있어도 X(길이), Y(폭) 범위만 보면 된다.
+	const FVector Local = GetActorTransform().InverseTransformPositionNoScale(Target->GetActorLocation());
+	return FMath::Abs(Local.X) <= HalfLength && FMath::Abs(Local.Y) <= HalfWidth;
+}
+
 void ATelegraphActor::ApplyHit()
 {
 	UWorld* World = GetWorld();
-	if (!World)
-	{
-		return;
-	}
+	if (!World) return;
 
 	const FVector Center = GetActorLocation();
 
-	// 세로로 긴 캡슐로 검사한다. 액터는 바닥에 있고 플레이어 캡슐 중심은 공중에 있어서,
-	// 구체로 검사하면 원 가장자리에 선 플레이어가 높이 차이 때문에 빠질 수 있음.
-	TArray<FOverlapResult> Overlaps;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(TelegraphHit), false, GetInstigator());  // 쏜 몬스터 자신은 제외
-	World->OverlapMultiByObjectType(Overlaps, Center, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
-		FCollisionShape::MakeCapsule(Radius, FMath::Max(Radius, 300.f)), Params);
+	// 1. 모양에 맞는 넓은 범위로 후보를 찾는다.
+	FCollisionShape QueryShape = (Shape == ETelegraphShape::Circle)
+		? FCollisionShape::MakeCapsule(Radius, FMath::Max(Radius, HitHalfHeight))
+		: FCollisionShape::MakeBox(FVector(HalfLength, HalfWidth, HitHalfHeight));
 
+	TArray<FOverlapResult> Overlaps;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TelegraphHit), false, GetInstigator());
+	World->OverlapMultiByObjectType(Overlaps, Center, GetActorQuat(), FCollisionObjectQueryParams(ECC_Pawn),
+		QueryShape, Params);
+
+	// 2. 후보 중 실제로 범위 안에 있는 대상에게만 데미지
 	TSet<AActor*> HitActors;
+	AActor* Causer = GetInstigator() ? Cast<AActor>(GetInstigator()) : this;
+
 	for (const FOverlapResult& Result : Overlaps)
 	{
 		AActor* HitActor = Result.GetActor();
-
-		// 비어 있거나, 몬스터(아군)거나, 이미 맞은 대상이면 건너뜀
-		if (!HitActor || HitActor->IsA<AMonsterBase>() || HitActors.Contains(HitActor))
-		{
-			continue;
-		}
-
-		// 최종 판정은 2D 거리로. 바닥에 그려진 원과 정확히 일치시키기 위함.
-		if (FVector::Dist2D(Center, HitActor->GetActorLocation()) > Radius)
-		{
-			continue;
-		}
+		if (!HitActor || HitActor->IsA<AMonsterBase>() || HitActors.Contains(HitActor)) continue;
+		if (!IsInside(HitActor)) continue;
 
 		HitActors.Add(HitActor);
-
-		// DamageCauser: 쏜 몬스터가 있으면 몬스터, 없으면 텔레그래프 자신
-		AActor* Causer = GetInstigator() ? Cast<AActor>(GetInstigator()) : this;
 		UGameplayStatics::ApplyDamage(HitActor, Damage, GetInstigatorController(), Causer, UDamageType::StaticClass());
 	}
 
 #if ENABLE_DRAW_DEBUG
 	if (bDrawDebug)
 	{
-		// 바닥(XY 평면)에 원 그리기. 맞으면 빨강, 빗나가면 초록. 0.5초 표시.
 		const FColor Color = HitActors.Num() > 0 ? FColor::Red : FColor::Green;
-		DrawDebugCircle(World, Center + FVector(0, 0, 5), Radius, 48, Color, false, 0.5f, 0, 3.f,
-			FVector(1, 0, 0), FVector(0, 1, 0), false);
+		if (Shape == ETelegraphShape::Circle)
+		{
+			DrawDebugCircle(World, Center + FVector(0, 0, 5), Radius, 48, Color, false, 0.5f, 0, 3.f,
+				FVector(1, 0, 0), FVector(0, 1, 0), false);
+		}
+		else
+		{
+			DrawDebugBox(World, Center + FVector(0, 0, 5), FVector(HalfLength, HalfWidth, 5.f), GetActorQuat(),
+				Color, false, 0.5f, 0, 3.f);
+		}
 	}
 #endif
 
