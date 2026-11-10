@@ -54,10 +54,10 @@ private:
 	static constexpr float MPRegenAmount = 5.0f;
 
 	static constexpr FSkillDefaults SkillDefaults[] = {
-		{250.0f, 30.0f, 15.0f}, // Q
-		{ 80.0f, 20.0f,  4.0f}, // W
-		{220.0f, 30.0f,  7.0f}, // E
-		{180.0f, 60.0f, 18.0f}  // R
+		{250.0f, 30.0f, 2.0f}, // Q 15.0f
+		{ 80.0f, 20.0f, 2.0f}, // W 4.0f
+		{220.0f, 30.0f, 2.0f}, // E  7.0f
+		{180.0f, 60.0f, 2.0f}  // R 18.0f
 	};
 
 	float CurrentHP = MaxHP;
