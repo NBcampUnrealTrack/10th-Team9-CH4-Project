@@ -11,6 +11,7 @@
 #include "Materials/Material.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
 
 ATheLastPageCharacter::ATheLastPageCharacter()
 {
@@ -90,6 +91,9 @@ float ATheLastPageCharacter::TakeDamage(
     CurrentHP -= AppliedDamage;
     if (CurrentHP <= 0.0f)
     {
+        // 사망 후 추가 피해를 차단하고 몬스터 AI의 공격 중단 판정에 사용함.
+        SetCanBeDamaged(false);
+
         GetWorldTimerManager().ClearTimer(HPRegenTimerHandle);
         GetWorldTimerManager().ClearTimer(MPRegenTimerHandle);
         return AppliedDamage;
@@ -146,17 +150,80 @@ bool ATheLastPageCharacter::TryCommitAction(
     return true;
 }
 
-bool ATheLastPageCharacter::TryBasicAttack(AActor* Target)
+bool ATheLastPageCharacter::TryBasicAttack(FVector AimLocation)
 {
-    if (!IsAttackTargetValid(Target) ||
-        !TryCommitAction(BasicAttackMPCost, BasicAttackInterval, NextBasicAttackTime))
+    // 높이 차이는 무시하고 커서 방향을 구한다.
+    FVector AttackDirection = AimLocation - GetActorLocation();
+    AttackDirection.Z = 0.0f;
+
+    if (!AttackDirection.Normalize())
     {
         return false;
     }
 
-    UGameplayStatics::ApplyDamage(
-        Target, BasicAttackDamage, GetController(), this, nullptr
+    // 몬스터가 없어도 공격 비용과 공격 간격을 적용한다.
+    if (!TryCommitAction(
+        BasicAttackMPCost,
+        BasicAttackInterval,
+        NextBasicAttackTime))
+    {
+        return false;
+    }
+
+    // 기존 이동을 멈춰 이동 방향으로 다시 회전하는 것을 방지한다.
+    if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    {
+        PC->StopMovement();
+    }
+
+    GetCharacterMovement()->StopMovementImmediately();
+
+    // 커서 방향으로 캐릭터의 좌우 회전만 변경한다.
+    SetActorRotation(
+        FRotator(0.0f, AttackDirection.Rotation().Yaw, 0.0f)
     );
+
+    // 캐릭터 앞쪽의 짧은 구간을 구체로 검사한다.
+    const float TraceRadius = 40.0f;
+    const FVector Start =
+        GetActorLocation() + AttackDirection * 90.0f;
+    const FVector End =
+        GetActorLocation() + AttackDirection * 150.0f;
+
+    TArray<AActor*> ActorsToIgnore;
+    ActorsToIgnore.Add(this);
+
+    FHitResult Hit;
+
+    const bool bHit = UKismetSystemLibrary::SphereTraceSingle(
+        this,
+        Start,
+        End,
+        TraceRadius,
+        UEngineTypes::ConvertToTraceType(ECC_Visibility),
+        false,
+        ActorsToIgnore,
+        EDrawDebugTrace::ForDuration,
+        Hit,
+        true,
+        FLinearColor::Red,
+        FLinearColor::Green,
+        0.5f
+    );
+
+    // 범위 내에서 처음 충돌한 대상 하나에게만 데미지를 준다.
+    if (bHit && IsAttackTargetValid(Hit.GetActor()))
+    {
+        UGameplayStatics::ApplyDamage(
+            Hit.GetActor(),
+            BasicAttackDamage,
+            GetController(),
+            this,
+            nullptr
+        );
+    }
+
+    // 맞은 대상이 없어도 공격 자체는 성공이다.
     return true;
 }
 
