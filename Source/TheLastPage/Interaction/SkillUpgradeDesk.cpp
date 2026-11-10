@@ -183,7 +183,7 @@ FSkillUpgradeInfo ASkillUpgradeDesk::GetSkillUpgradeInfo(EPlayerSkill Skill)
 	}
 
 	// 선택한 스킬의 현재 강화 레벨 조회
-	//Info.CurrentLevel = GameInstance->GetSkillUpgradeLevel(Skill);
+	Info.CurrentLevel = GameInstance->GetSkillUpgradeLevel(Skill);
 
 	// 현재 강화 레벨을 기준으로 다음 강화에 필요한 스킬북 수량 조회
 	Info.RequiredCount = GetRequiredBookCount(Info.CurrentLevel);
