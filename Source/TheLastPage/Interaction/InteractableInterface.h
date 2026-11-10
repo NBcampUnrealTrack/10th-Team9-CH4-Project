@@ -36,4 +36,8 @@ public:
 	// 대상별 상호작용 안내 문구 반환
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable)
 	FText GetInteractionText();
+
+	// 외곽선 사용 여부
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable)
+	bool ShouldShowInteractionOutline();
 };

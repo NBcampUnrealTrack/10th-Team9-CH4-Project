@@ -13,6 +13,10 @@ AMonsterBase::AMonsterBase()
 	// 몬스터의 판단은 BT가 하므로 매 프레임 Tick이 필요 없음. (마리 수가 많을 때 성능 절약)
 	PrimaryActorTick.bCanEverTick = false;
 
+	// 플레이어 쪽(커서 타겟팅 등)에서 적을 구분하는 태그.
+	// 베이스에 넣어서 모든 몬스터(일반/정예/보스)가 자동으로 가지게 한다.
+	Tags.Add(FName("Enemy"));
+
 	// 레벨에 직접 배치하든, 스포너로 스폰하든 AI Controller가 자동으로 빙의(Possess)하게 함.
 	// 기본값(PlacedInWorld)이면 스폰한 몬스터가 컨트롤러 없이 가만히 서 있는 문제가 생김.
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
@@ -68,22 +72,17 @@ void AMonsterBase::PostInitializeComponents()
 
 void AMonsterBase::LoadStats()
 {
-	if (StatTable && !StatRowName.IsNone())
+	// 행을 못 찾으면(테이블 미지정, 행 미선택, 행 삭제 등) 경고를 남기고 구조체 기본값으로 동작한다.
+	if (const FMonsterStatRow* Row = StatRow.GetRow<FMonsterStatRow>(TEXT("MonsterStat")))
 	{
-		// FindRow: 행 이름으로 DataTable에서 한 줄을 찾고, 없으면 nullptr.
-		// 두 번째 인자는 실패 시 로그에 찍힐 문맥 문자열.
-		if (const FMonsterStatRow* Row = StatTable->FindRow<FMonsterStatRow>(StatRowName, TEXT("MonsterStat")))
-		{
-			Stats = *Row;  // 찾은 행을 통째로 복사
-		}
-		else
-		{
-			// 행 이름 오타가 제일 흔한 실수라 경고를 남김. 이 경우 구조체 기본값으로 동작함.
-			UE_LOG(LogTemp, Warning, TEXT("%s: StatRow '%s' not found"), *GetName(), *StatRowName.ToString());
-		}
+		Stats = *Row;
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: StatRow is not set or not found. Using default stats."), *GetName());
 	}
 
-	// 체력을 최대치로 채우고, 이동 속도를 스탯에 맞춤.
+	// 체력을 최대치로 채우고, 이동 속도를 스탯에 맞춘다.
 	CurrentHP = Stats.MaxHP;
 	GetCharacterMovement()->MaxWalkSpeed = Stats.MoveSpeed;
 }
@@ -132,6 +131,9 @@ void AMonsterBase::Die(AActor* Killer)
 	// 같은 프레임에 데미지가 여러 번 들어와도 사망 처리는 한 번만
 	if (bIsDead) return;
 	bIsDead = true;
+	// 플레이어 쪽 공격 대상 검사(CanBeDamaged)에서 죽은 몬스터가 걸러지게 함.
+	// → 시체를 때려서 MP/쿨타임만 소모되는 문제 방지
+	SetCanBeDamaged(false);
 
 	// 더 이상 움직이지 않게 이동을 끔.
 	GetCharacterMovement()->DisableMovement();
@@ -182,17 +184,17 @@ float AMonsterBase::GetDistance2DTo(const AActor* Other) const
 
 void AMonsterBase::PlayHitFlash()
 {
-	// 메시의 모든 머티리얼에서 HitFlashParamName 파라미터를 1로 설정.
-	// (필요하면 엔진이 Dynamic Material Instance를 자동으로 만들어줌)
-	// 머티리얼에 해당 파라미터가 없으면 아무 일도 일어나지 않음. (에러 X)
-	GetMesh()->SetScalarParameterValueOnMaterials(HitFlashParamName, 1.f);
+	// 오버레이 머티리얼: 원래 머티리얼 위에 한 겹 덮어씌움. (UE5.1+)
+	// → 에셋 머티리얼에 파라미터를 추가하지 않아도 모든 몬스터에 같은 효과를 줄 수 있음.
+	if (!HitFlashMaterial) return;
+	GetMesh()->SetOverlayMaterial(HitFlashMaterial);
 
-	// HitFlashDuration초 뒤 ClearHitFlash 호출. 같은 핸들로 다시 SetTimer하면 기존 타이머가 갱신됨.
+	// HitFlashDuration초 뒤 ClearHitFlash 호출. 연속으로 맞으면 타이머가 갱신되어 번쩍임이 이어짐.
 	GetWorldTimerManager().SetTimer(HitFlashTimer, this, &AMonsterBase::ClearHitFlash, HitFlashDuration, false);
 }
 
 void AMonsterBase::ClearHitFlash()
 {
-	// 번쩍임 끄기 (파라미터를 0으로 되돌림)
-	GetMesh()->SetScalarParameterValueOnMaterials(HitFlashParamName, 0.f);
+	// 오버레이 제거 → 원래 모습으로
+	GetMesh()->SetOverlayMaterial(nullptr);
 }

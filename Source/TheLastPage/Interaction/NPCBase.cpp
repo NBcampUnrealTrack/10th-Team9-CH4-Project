@@ -8,42 +8,61 @@ ANPCBase::ANPCBase()
 
 	SceneComp = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	SetRootComponent(SceneComp);
-
-	StaticMeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StatueMesh"));
-	StaticMeshComp->SetupAttachment(SceneComp);
 }
 
 // NPC와 상호작용했을 때 실행되는 함수
 void ANPCBase::Interact_Implementation(AActor* Interactor)
 {
+	// 상호작용을 요청한 액터가 유효한지 검사
 	if (!IsValid(Interactor))
 	{
 		return;
 	}
 
+	// 상호작용한 액터에서 IntreractionComponent를 찾아 가져온다.
 	UInteractionComponent* InteractionComp = Interactor->FindComponentByClass<UInteractionComponent>();
+	// 컴포넌트가 없다면 대화를 진행하지 않음
 	if (!IsValid(InteractionComp))
 	{
 		return;
 	}
 
-	if (DialogueLines.IsEmpty())
+	// 게임 시스템에서 클리어 스테이지 기록을 가져올 예정
+	int32 ClearedStage = 1;
+
+	// FindStageDialogue로 찾은 대사 묶음을 저장할 주소
+	const FStageDialogue* SelectedDialogue;
+	SelectedDialogue = FindStageDialogue(ClearedStage);
+
+	if (!SelectedDialogue)
 	{
 		return;
 	}
 
-	if (DialogueLines.IsValidIndex(CurrentDialogueIndex))
+	// 등록된 대사가 없다면 상호작용 종료
+	if (SelectedDialogue->DialogueLines.IsEmpty())
 	{
-		const FDialogueLine& Dialogue = DialogueLines[CurrentDialogueIndex];
+		return;
+	}
 
+	// 현재 인덱스에 해당하는 대사가 존재하는지 확인
+	if (SelectedDialogue->DialogueLines.IsValidIndex(CurrentDialogueIndex))
+	{
+		// 현재 출력할 대사를 복사 없이 참조
+		const FDialogueLine& Dialogue = SelectedDialogue->DialogueLines[CurrentDialogueIndex];
+
+		// InteractionComponent를 통해 UI에 현재 대사 전달
 		InteractionComp->NotifyDialogueLine(Dialogue);
 
+		// 다음 상호작용에서 다음 대사를 출력하도록 인덱스 증가
 		CurrentDialogueIndex++;
 	}
 	else
 	{
+		// 모든 대사를 출력했다면 UI에 대화 종료 알림
 		InteractionComp->NotifyDialogueEnded();
 
+		// 다음 대화가 첫 번째 대사부터 시작되도록 초기화
 		CurrentDialogueIndex = 0;
 	}
 }
@@ -70,6 +89,25 @@ float ANPCBase::GetInteractionDistance_Implementation()
 FText ANPCBase::GetInteractionText_Implementation()
 {
 	return FText::FromString("대화하기");
+}
+
+bool ANPCBase::ShouldShowInteractionOutline_Implementation()
+{
+	return true;
+}
+
+// 클리어한 스테이지에 해당하는 대사 묶음을 찾아 반환
+const FStageDialogue* ANPCBase::FindStageDialogue(int32 ClearedStage)
+{
+	for (const FStageDialogue& CurrentStage : StageDialogues)
+	{
+		if (CurrentStage.RequiredStage == ClearedStage)
+		{
+			return &CurrentStage;
+		}
+	}
+
+	return nullptr;
 }
 
 void ANPCBase::BeginPlay()

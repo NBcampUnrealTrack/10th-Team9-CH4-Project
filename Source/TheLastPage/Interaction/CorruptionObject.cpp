@@ -1,0 +1,78 @@
+﻿#include "Interaction/CorruptionObject.h"
+#include "Components/SphereComponent.h"
+#include "NiagaraComponent.h"
+
+ACorruptionObject::ACorruptionObject()
+{
+	PrimaryActorTick.bCanEverTick = false;
+
+	SceneComp = CreateDefaultSubobject<USceneComponent>(TEXT("RootComp"));
+	SetRootComponent(SceneComp);
+
+	SphereComp = CreateDefaultSubobject<USphereComponent>(TEXT("SphereCollision"));
+	SphereComp->SetupAttachment(SceneComp);
+	SphereComp->SetSphereRadius(100.f);
+
+	StaticMeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CorruptionMesh"));
+	StaticMeshComp->SetupAttachment(SceneComp);
+
+	NiagaraComp = CreateDefaultSubobject<UNiagaraComponent>(TEXT("Effect"));
+	NiagaraComp->SetupAttachment(SceneComp);
+}
+
+// 오염체가 데미지를 받았을 때 호출되는 함수
+// BeginPlay에서 OnTakeAnyDamage 델리게이트에 등록된다.
+//
+// DamagedActor : 데미지를 받은 액터
+// Damage       : 전달된 데미지 수치
+// DamageType   : 데미지 종류
+// InstigatedBy : 공격을 유발한 컨트롤러
+// DamageCauser : 실제 데미지를 발생시킨 액터
+// ApplyDamage로 들어온 데미지를 처리해주는 함수
+void ACorruptionObject::HandleDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType, AController* InstigatedBy, AActor* DamageCauser)
+{
+	// 오염체가 살아 있고, 전달된 데미지가 양수일 때만 HP 감소
+	if (CorruptionHp > 0 && Damage > 0)
+	{
+		CorruptionHp -= Damage;
+
+		CorruptionHp = FMath::Max(0.f, CorruptionHp);
+	}
+
+	//HP가 모두 소진되면 파괴 처리 함수 호출
+	if (CorruptionHp <= 0)
+	{
+		DestroyCorruption();
+	}
+}
+
+// 오염체의 파괴 상태를 처리하는 함수
+// 중복 파괴 방지 -> 외부 시스템 알림 -> 액터 제거 순서로 실행
+void ACorruptionObject::DestroyCorruption()
+{
+	// 아직 파괴 처리가 시작되지 않은 경우에만 실행
+	if (!bIsDestroyed)
+	{
+		// 먼저 파괴 상태를 기록해 중복 호출을 방지
+		bIsDestroyed = true;
+
+		// 오염체 파괴 이벤트를 구독 중인 객체에 알림
+		// this는 파괴된 오염체 자신을 의미한다.
+		// 실제 스테이지 시스템과의 연결은 추후 구현
+		OnCorruptionDestroyed.Broadcast(this);
+		
+		// 월드에서 액터 제거 요청
+		Destroy();
+	}
+}
+
+void ACorruptionObject::BeginPlay()
+{
+	Super::BeginPlay();
+	
+	CorruptionHp = CorruptionMaxHP;
+
+	// 액터가 데미지를 받을 때 HandleDamage가 실행되도록 등록
+	// ApplyDamage → TakeDamage → OnTakeAnyDamage → HandleDamage
+	OnTakeAnyDamage.AddDynamic(this, &ACorruptionObject::HandleDamage);
+}
