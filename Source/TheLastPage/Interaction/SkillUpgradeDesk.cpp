@@ -132,38 +132,38 @@ bool ASkillUpgradeDesk::TryUpgradeSkill(EPlayerSkill Skill)
 		return false;
 	}
 
-	//// 선택한 스킬의 현재 강화 레벨 조회(함수 이름은 임시 지정)
-	//int32 CurrentLV = GameInstance->GetSkillUpgradeLevel(Skill);
+	// 선택한 스킬의 현재 강화 레벨 조회(함수 이름은 임시 지정)
+	int32 CurrentLV = GameInstance->GetSkillUpgradeLevel(Skill);
 
-	//// 다음 강화에 필요한 책 권수 계산
-	//int32 RequiredCount = GetRequiredBookCount(CurrentLV);
+	// 다음 강화에 필요한 책 권수 계산
+	int32 RequiredCount = GetRequiredBookCount(CurrentLV);
 
-	//// 강화할 수 없는 상태라면 종료
-	//if (RequiredCount <= 0)
-	//{
-	//	return false;
-	//}
+	// 강화할 수 없는 상태라면 종료
+	if (RequiredCount <= 0)
+	{
+		return false;
+	}
 
-	//// Skill에 해당하는 스킬북 종류를 찾아서 저장.
-	//ESkillBookType BookType = GetRequiredBookType(Skill);
+	// Skill에 해당하는 스킬북 종류를 찾아서 저장.
+	ESkillBookType BookType = GetRequiredBookType(Skill);
 
-	//if (BookType == ESkillBookType::None)
-	//{
-	//	return false;
-	//}
+	if (BookType == ESkillBookType::None)
+	{
+		return false;
+	}
 
-	//// 스킬북 차감 함수를 호출(함수 이름은 임시 지정)하고 스킬북 차감이 성공했는지 실패했는지 저장
-	//bool bConsume = GameInstance->TryConsumeSkillBooks(BookType, RequiredCount);
+	// 스킬북 차감 함수를 호출(함수 이름은 임시 지정)하고 스킬북 차감이 성공했는지 실패했는지 저장
+	bool bConsume = GameInstance->TryConsumeSkillBooks(BookType, RequiredCount);
 
-	//if (!bConsume)
-	//{
-	//	UE_LOG(LogTemp, Error, TEXT("스킬북 수량 부족!"));
-	//	return false;
-	//}
+	if (!bConsume)
+	{
+		UE_LOG(LogTemp, Error, TEXT("스킬북 수량 부족!"));
+		return false;
+	}
 
-	//// Skill = 강화할 스킬 지정, CurrentLV + 1 = 변경할 강화 레벨
-	//// 스킬레벨 증가 함수 호출(함수 이름은 임시 지정)
-	//GameInstance->SetSkillUpgradeLevel(Skill, CurrentLV + 1);
+	// Skill = 강화할 스킬 지정, CurrentLV + 1 = 변경할 강화 레벨
+	// 스킬레벨 증가 함수 호출(함수 이름은 임시 지정)
+	GameInstance->SetSkillUpgradeLevel(Skill, CurrentLV + 1);
 
 	return true;
 }

@@ -36,6 +36,9 @@ public:
 	// NPC 외곽선
 	virtual bool ShouldShowInteractionOutline_Implementation() override;
 
+	// 조건(스테이지 클리어)에 맞는 대사 묶음을 찾아서 가져오는 함수
+	const FStageDialogue* FindStageDialogue(int32 ClearedStage);
+
 protected:
 	virtual void BeginPlay() override;
 	
@@ -52,14 +55,13 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USceneComponent> SceneComp;
 
-	//// NPC의 석상 메시 컴포넌트
-	//UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
-	//TObjectPtr<UStaticMeshComponent> StaticMeshComp;
-
 	// NPC가 보유한 대사 목록
 	// FDialogueLine 구조체를 여러 개 저장하는 배열
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dialogue")
 	TArray<FDialogueLine> DialogueLines;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
+	TArray<FStageDialogue> StageDialogues;
 
 	int32 CurrentDialogueIndex = 0;
 };
