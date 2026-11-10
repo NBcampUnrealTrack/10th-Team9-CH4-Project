@@ -8,19 +8,30 @@ class UDecalComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 
+// 텔레그래프 모양
+UENUM(BlueprintType)
+enum class ETelegraphShape : uint8
+{
+	Circle,     // 원형 (자폭, 낙하 장판 등)
+	Rectangle   // 직사각형 (줄무늬, 레이저 등)
+};
+
 /*
- * 공격 예고(텔레그래프) 액터. 지금은 원형만 지원.
+ * 공격 예고(텔레그래프) 액터.
  *
- * 흐름: 스폰 → StartTelegraph() 호출 → 바닥 데칼이 WarningTime 동안 차오름
- *       → 다 차면 원 안의 대상에게 데미지 → 스스로 제거
+ * 흐름: 스폰 → StartTelegraph() 또는 StartRectangle() → 바닥 데칼이 WarningTime 동안 차오름
+ *       → 다 차면 범위 안의 대상에게 데미지 → 스스로 제거
  *
- * 사용 예 (보스 패턴 등에서):
- *   FActorSpawnParameters P; P.Instigator = 몬스터;   // 누가 쏜 공격인지
- *   ATelegraphActor* T = GetWorld()->SpawnActor<ATelegraphActor>(TelegraphClass, 바닥위치, FRotator::ZeroRotator, P);
- *   if (T) T->StartTelegraph(250.f, 1.2f, 150.f);   // 반지름, 예고 시간, 데미지
+ * - 클래스는 하나, 모양별 머티리얼은 BP로 나눈다. (BP_Telegraph_Circle / BP_Telegraph_Rect)
+ * - 직사각형은 "액터 위치 = 중심, 액터 앞방향(X) = 길이 방향"이다. 회전시켜서 스폰하면 그 방향으로 놓인다.
+ * - 스폰 위치는 "바닥" 높이여야 한다.
  *
- * ※ 스폰 위치는 "바닥" 높이여야 함. (플레이어 위치를 그대로 쓰면 캡슐 중심이라 공중임)
+ * 사용 예:
+ *   FActorSpawnParameters P; P.Instigator = 몬스터;
+ *   ATelegraphActor* T = GetWorld()->SpawnActor<ATelegraphActor>(RectClass, 중심위치, 방향, P);
+ *   if (T) T->StartRectangle(2000.f, 200.f, 1.2f, 150.f);   // 길이, 폭, 예고 시간, 데미지
 */
+
 UCLASS()
 class THELASTPAGE_API ATelegraphActor : public AActor
 {
@@ -38,12 +49,19 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Telegraph")
 	void StartTelegraph(float InRadius, float InWarningTime, float InDamage);
 
+	// 직사각형 예고 시작. Length = 앞방향(X) 전체 길이, Width = 옆방향(Y) 전체 폭
+	UFUNCTION(BlueprintCallable, Category = "Telegraph")
+	void StartRectangle(float InLength, float InWidth, float InWarningTime, float InDamage);
+
 protected:
 	// 예고 중에만 켜진다. 경과 시간에 따라 데칼의 Progress를 0 → 1로 올림.
 	virtual void Tick(float DeltaSeconds) override;
 
 	// 예고 시간이 끝나면 1회 호출. 원 안의 대상에게 데미지를 줌.
 	void ApplyHit();
+
+	// 대상이 범위 안에 있는지 (모양별로 다르게 판정)
+	bool IsInside(const AActor* Target) const;
 
 	// 루트. 데칼을 붙이기 위한 빈 컴포넌트.
 	UPROPERTY(VisibleAnywhere, Category = "Telegraph")
@@ -66,11 +84,18 @@ protected:
 	bool bDrawDebug = true;
 
 private:
+
+	// 원형/직사각형 공통 시작 처리 (머티리얼 준비, Tick 켜기)
+	void BeginWarning(float InWarningTime, float InDamage);
+
 	// 런타임에 Progress 값을 바꾸기 위한 동적 머티리얼 인스턴스
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> DecalMID;
 
-	float Radius = 200.f;
+	ETelegraphShape Shape = ETelegraphShape::Circle;
+	float Radius = 200.f;       // 원형
+	float HalfLength = 100.f;   // 직사각형: 앞방향 절반 길이
+	float HalfWidth = 100.f;    // 직사각형: 옆방향 절반 폭
 	float WarningTime = 1.f;
 	float Damage = 0.f;
 	float Elapsed = 0.f;     // 예고 시작 후 경과 시간
