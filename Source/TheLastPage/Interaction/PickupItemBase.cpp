@@ -1,5 +1,7 @@
 ﻿#include "Interaction/PickupItemBase.h"
 #include "Components/SphereComponent.h"
+#include "NiagaraComponent.h"
+#include "TheLastPageGameInstance.h"
 
 APickupItemBase::APickupItemBase()
 {
@@ -16,11 +18,11 @@ APickupItemBase::APickupItemBase()
 	// 콜리전 설정 세팅
 	// 물리 충돌 없이 감지만 수행
 	SphereComp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	// 이 Sphere를 WorldDynamic 객체로 분류(어떤 채널에 반응할지)
+	// 박스 자체의 충돌 유형을 지정
 	SphereComp->SetCollisionObjectType(ECC_WorldDynamic);
 	// 모든 채널을 일단 무시
 	SphereComp->SetCollisionResponseToAllChannels(ECR_Ignore);
-	// WorldDynamic 객체와 겹침 허용(그 채널에 어떻게 반응할지)
+	// WorldDynamic 객체와 겹침 허용(어떤 채널에 반응할지)
 	SphereComp->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
 	// Overlap 이벤트 생성 활성화
 	SphereComp->SetGenerateOverlapEvents(true);
@@ -28,6 +30,9 @@ APickupItemBase::APickupItemBase()
 	StaticMeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BookMesh"));
 	StaticMeshComp->SetupAttachment(SceneComp);
 	StaticMeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	NiagaraComp = CreateDefaultSubobject<UNiagaraComponent>(TEXT("Effect"));
+	NiagaraComp->SetupAttachment(SceneComp);
 }
 
 // F키 상호작용 시 호출되는 함수
@@ -63,6 +68,11 @@ FText APickupItemBase::GetInteractionText_Implementation()
 	return FText::FromString("스킬북 획득");
 }
 
+bool APickupItemBase::ShouldShowInteractionOutline_Implementation()
+{
+	return false;
+}
+
 void APickupItemBase::PickupOverlappingItems()
 {
 	// 겹친 책을 담을 배열
@@ -74,6 +84,14 @@ void APickupItemBase::PickupOverlappingItems()
 	// 겹친 액터 목록에 자기 자신이 포함되지 않을 수 있으므로 직접 추가
 	// AddUnique를 사용해 중복 등록 방지
 	OverlappingBooks.AddUnique(this);
+
+	UTheLastPageGameInstance* GameInstance = Cast<UTheLastPageGameInstance>(GetGameInstance());
+	if (!GameInstance)
+	{
+		UE_LOG(LogTemp, Error, TEXT("GameInstance cast failed!"));
+		return;
+	}
+
 
 	for (AActor* Item : OverlappingBooks)
 	{
@@ -89,17 +107,24 @@ void APickupItemBase::PickupOverlappingItems()
 		{
 			continue;
 		}
-
+		
 		UE_LOG(LogTemp, Warning, TEXT("Pickup Book Type: %d"), static_cast<int32>(Book->SkillBookType));
 
-		// 아이템 관리 시스템 연동 예정
-		// 실제 함수명과 소속 클래스는 협의 후 변경
 
-		// bool bSuccess = ItemManager->TryAddItem(Book->SkillBookType);
-		//
-		//if (bSuccess)
-		//{
-		//	Book->Destroy();
-		//}
+		// 아이템 획득 성공하면 엑터 파괴
+		bool bSuccess = GameInstance->TryCollectSkillBook(Book->SkillBookType);
+		
+		if (bSuccess)
+		{
+			// 획득 성공 후 현재 보유 수량 확인
+			int32 CurrentCount = GameInstance->GetSkillBookCount(Book->SkillBookType);
+
+			UE_LOG(LogTemp, Warning,
+				TEXT("Book Type: %d | Current Count: %d"),
+				static_cast<int32>(Book->SkillBookType),
+				CurrentCount);
+
+			Book->Destroy();
+		}
 	}
 }

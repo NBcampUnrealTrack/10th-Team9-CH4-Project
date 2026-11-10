@@ -17,6 +17,7 @@ enum class ESkillBookType : uint8
 };
 
 class USphereComponent;
+class UNiagaraComponent;
 
 UCLASS()
 class THELASTPAGE_API APickupItemBase : public AActor, public IInteractableInterface
@@ -40,6 +41,9 @@ public:
 
 	// 아이템 상호작용 UI 문구
 	virtual FText GetInteractionText_Implementation() override;
+
+	// 외곽선 처리
+	virtual bool ShouldShowInteractionOutline_Implementation() override;
 
 	// 상호작용한 책과 겹친 스킬북들을 탐색
 	// 아이템 관리 시스템에 획득을 요청하고,
@@ -66,6 +70,10 @@ protected:
 	// 아이템 메시 컴포넌트
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> StaticMeshComp;
+
+	// 아이템 이펙트
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UNiagaraComponent> NiagaraComp;
 
 	// 아이템의 스킬북 종류를 저장
 	// 블루프린트 클래스별로 기본값 설정 가능

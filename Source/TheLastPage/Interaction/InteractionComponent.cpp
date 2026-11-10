@@ -1,6 +1,7 @@
 ﻿#include "Interaction/InteractionComponent.h"
 #include "Interaction/InteractableInterface.h"
 
+#include "Components/MeshComponent.h"
 #include "Engine/OverlapResult.h"
 #include "DrawDebugHelpers.h"
 // float 자료형이 표현할 수 있는 최댓값을 사용하기 위한 헤더
@@ -15,10 +16,20 @@ void UInteractionComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// 상호작용 대상 갱신 (0.1초 간격)
 	GetWorld()->GetTimerManager().SetTimer(
 		UpdateTargetHandle,
 		this,
 		&UInteractionComponent::UpdateInteractionTarget,
+		0.1f,
+		true
+	);
+
+	// 외곽선 표시 대상 갱신(0.1초 간격)
+	GetWorld()->GetTimerManager().SetTimer(
+		UpdateOutlineTargetHandle,
+		this,
+		&UInteractionComponent::UpdateOutlineTargets,
 		0.1f,
 		true
 	);
@@ -199,17 +210,138 @@ void UInteractionComponent::UpdateInteractionTarget()
 	if (CurrentTarget != NewTarget)
 	{
 		CurrentTarget = NewTarget;
-
+		
 		OnInteractionTargetChanged.Broadcast(CurrentTarget.Get());
+	}
+}
 
-		if (CurrentTarget)
+// 주변의 외곽선 표시 가능 액터를 탐색하고
+// 이전 탐색 결과와 비교하여 외곽선을 활성화하거나 비활성화
+void UInteractionComponent::UpdateOutlineTargets()
+{
+	TArray<TObjectPtr<AActor>> NewOutlineTargets;
+
+	// 탐색 중심이 될 액터 확보
+	AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return;
+	}
+
+	// 충돌 검사를 실행할 월드 확보
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// 구체 형태를 나타내는 구조체 값을 만들어 반환하기 때문에 포인터가 아님.
+	// 실제 충돌 컴포넌트를 생성한게 아니라 검사에 사용할 모양만 정의한 것.
+	FCollisionShape SphereShape = FCollisionShape::MakeSphere(OutlineDetectionRadius);
+
+	// 탐색할 충돌 오브젝트 유형 설정
+	FCollisionObjectQueryParams ObjectQueryParams;
+
+	// 움직이는 오브젝트와 Pawn을 검색 대상으로 추가
+	ObjectQueryParams.AddObjectTypesToQuery(ECC_WorldDynamic);
+	ObjectQueryParams.AddObjectTypesToQuery(ECC_Pawn);
+
+	// 충돌 검사에 적용할 추가 조건
+	FCollisionQueryParams QueryParams;
+
+	// 탐색할 때 자기 자신은 제외
+	QueryParams.AddIgnoredActor(Owner);
+
+	// 새로운 배열 객체 생성
+	// 충돌 검사 결과를 받아오기 위해 미리 만들어 둔 빈 배열
+	TArray<FOverlapResult> OverlapResults;
+
+	World->OverlapMultiByObjectType(
+		OverlapResults,					// 검색 결과를 저장할 배열
+		Owner->GetActorLocation(),		// 탐색 중심 위치
+		FQuat::Identity,				// 구체의 회전값 (구체는 회전해도 모양이 같음)
+		ObjectQueryParams,				// 검색할 Object Channel
+		SphereShape,					// 탐색할 구체 모양과 크기
+		QueryParams						// 자기 자신 제외 등 추가 조건
+	);
+
+	for (const FOverlapResult& Result : OverlapResults)
+	{
+		// 충돌 결과에서 액터 가져오기
+		AActor* TargetActor = Result.GetActor();
+
+		// 액터가 유효하지 않으면 다음 결과 확인(유효성 검사)
+		if (!IsValid(TargetActor))
 		{
-			UE_LOG(LogTemp, Log, TEXT("CurrentTarget: %s"), *CurrentTarget->GetName());
+			continue;
 		}
-		else
+
+		// 상호작용 인터페이스를 구현하지 않은 액터는 제외(인터페이스 검사)
+		if (!TargetActor->GetClass()->ImplementsInterface(
+			UInteractableInterface::StaticClass()))
 		{
-			UE_LOG(LogTemp, Log, TEXT("상호작용 대상 없음"));
+			continue;
 		}
+
+		// 대상 액터가 외곽선 표시를 허용하는지 검사
+		if (!IInteractableInterface::Execute_ShouldShowInteractionOutline(TargetActor))
+		{
+			// 외곽선 표시 대상이 아니면 다음 후보 검사
+			continue;
+		}
+		
+		// 모든 검사를 통과하고 같은 값이 없다면 배열에 추가
+		NewOutlineTargets.AddUnique(TargetActor);
+	}
+
+	// 이전에 외곽선이 켜져 있던 액터들을 순회
+	for (const TObjectPtr<AActor> OutlienTarget : CurrentOutlineTargets)
+	{
+		// 이번 탐색 결과에 없는 액터라면 외곽선 비활성화
+		if (!NewOutlineTargets.Contains(OutlienTarget))
+		{
+			SetTargetOutline(OutlienTarget.Get(), false);
+		}
+	}
+
+	// 이번 탐색에서 발견한 액터들을 순회
+	for (const TObjectPtr<AActor> NewTarget : NewOutlineTargets)
+	{
+		// 이번 탐색 결과에 없던 새로운 액터라면 외곽선 활성화
+		if (!CurrentOutlineTargets.Contains(NewTarget))
+		{
+			SetTargetOutline(NewTarget.Get(), true);
+		}
+	}
+	
+	// 이번 탐색 결과를 저장해 다음 탐색에서 이전 상태로 사용
+	CurrentOutlineTargets = NewOutlineTargets;
+}
+
+void UInteractionComponent::SetTargetOutline(AActor* Target, bool bEnable)
+{
+	// 유효성 검사
+	if (!IsValid(Target))
+	{
+		return;
+	}
+
+	// 대상 액터가 소유한 메시 컴포넌트를 저장할 배열
+	TArray<UMeshComponent*> MeshComponents;
+	// 대상 액터에서 메시 컴포넌트를 찾아 배열에 저장
+	Target->GetComponents<UMeshComponent>(MeshComponents);
+
+	for (UMeshComponent* Mesh : MeshComponents)
+	{
+		if (!IsValid(Mesh))
+		{
+			continue;
+		}
+
+		// 외곽선 대상 식별값 설정
+		Mesh->SetCustomDepthStencilValue(1);
+		// Custom Depth 렌더링 On/Off
+		Mesh->SetRenderCustomDepth(bEnable);
 	}
 }
 
