@@ -116,7 +116,7 @@ public:
 	float GetMaxMP() const { return MaxMP; }
 
 	UFUNCTION(BlueprintCallable, Category = "Combat")
-	bool TryBasicAttack(AActor* Target);
+	bool TryBasicAttack(FVector AimLocation);
 
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	bool TryUseSkill(EPlayerSkill Skill, const TArray<AActor*>& Targets);

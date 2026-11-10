@@ -9,9 +9,12 @@
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
+#include "InputAction.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "TheLastPage.h"
+#include "Character/DashComponent.h"
+
 
 ATheLastPagePlayerController::ATheLastPagePlayerController()
 {
@@ -53,6 +56,25 @@ void ATheLastPagePlayerController::SetupInputComponent()
 			EnhancedInputComponent->BindAction(SetDestinationTouchAction, ETriggerEvent::Triggered, this, &ATheLastPagePlayerController::OnTouchTriggered);
 			EnhancedInputComponent->BindAction(SetDestinationTouchAction, ETriggerEvent::Completed, this, &ATheLastPagePlayerController::OnTouchReleased);
 			EnhancedInputComponent->BindAction(SetDestinationTouchAction, ETriggerEvent::Canceled, this, &ATheLastPagePlayerController::OnTouchReleased);
+
+			if (IsValid(DashAction))
+			{
+				EnhancedInputComponent->BindAction(
+					DashAction,
+					ETriggerEvent::Started,
+					this,
+					&ATheLastPagePlayerController::HandleDash
+				);
+			}
+			else
+			{
+				UE_LOG(
+					LogTheLastPage,
+					Warning,
+					TEXT("'%s' 대시 입력 액션이 지정되지 않았습니다."),
+					*GetNameSafe(this)
+				);
+			}
 		}
 		else
 		{
@@ -63,7 +85,10 @@ void ATheLastPagePlayerController::SetupInputComponent()
 
 void ATheLastPagePlayerController::OnInputStarted()
 {
-	StopMovement();
+	if (!IsCharacterDashing())
+	{
+		StopMovement();
+	}
 }
 
 void ATheLastPagePlayerController::OnSetDestinationTriggered()
@@ -89,25 +114,47 @@ void ATheLastPagePlayerController::OnSetDestinationTriggered()
 		CachedDestination = Hit.Location;
 	}
 	
-	// Move towards mouse pointer or touch
-	APawn* ControlledPawn = GetPawn();
-	if (ControlledPawn != nullptr)
+	// 대시 중이 아닐 때만 일반 이동 입력 적용
+	if (!IsCharacterDashing())
 	{
-		FVector WorldDirection = (CachedDestination - ControlledPawn->GetActorLocation()).GetSafeNormal();
-		ControlledPawn->AddMovementInput(WorldDirection, 1.0, false);
+		APawn* ControlledPawn = GetPawn();
+		if (IsValid(ControlledPawn))
+		{
+			const FVector WorldDirection =
+				(CachedDestination - ControlledPawn->GetActorLocation()).GetSafeNormal();
+
+			ControlledPawn->AddMovementInput(WorldDirection, 1.0f, false);
+		}
 	}
 }
 
 void ATheLastPagePlayerController::OnSetDestinationReleased()
 {
-	// If it was a short press
-	if (FollowTime <= ShortPressThreshold)
+	// 대시 중에는 클릭 목적지로 자동 이동하거나 이동 표시를 생성하지 않음
+	if (!IsCharacterDashing())
 	{
-		// We move there and spawn some particles
-		UAIBlueprintHelperLibrary::SimpleMoveToLocation(this, CachedDestination);
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, FXCursor, CachedDestination, FRotator::ZeroRotator, FVector(1.f, 1.f, 1.f), true, true, ENCPoolMethod::None, true);
+		if (FollowTime <= ShortPressThreshold)
+		{
+			UAIBlueprintHelperLibrary::SimpleMoveToLocation(
+				this,
+				CachedDestination
+			);
+
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+				this,
+				FXCursor,
+				CachedDestination,
+				FRotator::ZeroRotator,
+				FVector(1.0f, 1.0f, 1.0f),
+				true,
+				true,
+				ENCPoolMethod::None,
+				true
+			);
+		}
 	}
 
+	// 다음 입력을 위해 대시 여부와 관계없이 초기화
 	FollowTime = 0.f;
 }
 
@@ -123,3 +170,37 @@ void ATheLastPagePlayerController::OnTouchReleased()
 	bIsTouch = false;
 	OnSetDestinationReleased();
 }
+
+// 캐릭터에 장착된 대시 컴포넌트로 커서 방향 대시 요청
+void ATheLastPagePlayerController::HandleDash()
+{
+	APawn* ControlledPawn = GetPawn();
+	if (!IsValid(ControlledPawn))
+	{
+		return;
+	}
+
+	UDashComponent* DashComponent =
+		ControlledPawn->FindComponentByClass<UDashComponent>();
+
+	if (IsValid(DashComponent))
+	{
+		DashComponent->TryDashForward();
+	}
+}
+
+// 기존 이동 코드에서 사용할 캐릭터 대시 상태 반환
+bool ATheLastPagePlayerController::IsCharacterDashing() const
+{
+	const APawn* ControlledPawn = GetPawn();
+	if (!IsValid(ControlledPawn))
+	{
+		return false;
+	}
+
+	const UDashComponent* DashComponent =
+		ControlledPawn->FindComponentByClass<UDashComponent>();
+
+	return IsValid(DashComponent) && DashComponent->IsDashing();
+}
+
