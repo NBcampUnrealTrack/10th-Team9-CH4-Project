@@ -230,7 +230,6 @@ bool UTheLastPageGameInstance::SaveProgress()
     const bool bSaved = UGameplayStatics::SaveGameToSlot(
         SaveData,
         ProgressSlotName,
-        ProgressUserIndex,
         ProgressUserIndex
     );
 
