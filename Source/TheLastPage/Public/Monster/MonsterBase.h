@@ -159,13 +159,9 @@ protected:
 
 	// ---------------- Stat ----------------
 
-	// 스탯을 읽어올 DataTable 에셋. 자식 BP의 디테일 패널에서 지정.
-	UPROPERTY(EditDefaultsOnly, Category = "Monster|Stat") 
-	TObjectPtr<UDataTable> StatTable;
-
-	// DataTable에서 읽을 행 이름. 예: "Stage1_Normal"
-	UPROPERTY(EditDefaultsOnly, Category = "Monster|Stat") 
-	FName StatRowName;
+	// 스탯 DataTable + 행 선택. 디테일 패널에서 테이블을 고르면 행 이름이 드롭다운으로 나온다. (오타 방지)
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|Stat", meta = (RowType = "/Script/TheLastPage.MonsterStatRow"))
+	FDataTableRowHandle StatRow;
 
 	// 실제로 적용 중인 스탯. 게임 중 디테일 패널에서 값 확인용(VisibleInstanceOnly = 수정 불가, 보기만).
 	UPROPERTY(VisibleInstanceOnly, Category = "Monster|Stat") 
@@ -201,9 +197,9 @@ protected:
 	
 	// 탑뷰는 몬스터가 작게 보여서 피격 애니메이션만으로는 맞았는지 잘 안 보임. 그래서 번쩍임을 추가.
 
-	// 몬스터 머티리얼 안의 Scalar 파라미터 이름. 머티리얼에 이 이름의 파라미터가 있어야 동작함.
+	// 피격 시 메시 위에 덮어씌울 오버레이 머티리얼 (M_HitFlash). 에셋 머티리얼을 수정하지 않아도 됨.
 	UPROPERTY(EditDefaultsOnly, Category = "Monster|Feedback") 
-	FName HitFlashParamName = TEXT("HitFlash");
+	TObjectPtr<UMaterialInterface> HitFlashMaterial;
 
 	// 번쩍임 유지 시간(초).
 	UPROPERTY(EditDefaultsOnly, Category = "Monster|Feedback")
