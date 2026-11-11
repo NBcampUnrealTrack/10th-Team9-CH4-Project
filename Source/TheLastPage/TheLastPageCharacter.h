@@ -10,6 +10,24 @@
 /**
  *  A controllable top-down perspective character
  */
+
+ // HP가 변경되었을 때 전달할 알림 형식
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+	FOnPlayerHPChanged,
+	float, CurrentHP,
+	float, MaxHP
+);
+
+// MP가 변경되었을 때 전달할 알림 형식
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+	FOnPlayerMPChanged,
+	float, CurrentMP,
+	float, MaxMP
+);
+
+// 사망 알림 형식
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPlayerDied);
+
 UENUM()
 enum class EPlayerSkill : uint8
 {
@@ -120,5 +138,14 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	bool TryUseSkill(EPlayerSkill Skill, const TArray<AActor*>& Targets);
+
+	UPROPERTY(BlueprintAssignable, Category = "Combat|Events")
+	FOnPlayerHPChanged OnHPChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Combat|Events")
+	FOnPlayerMPChanged OnMPChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Combat|Events")
+	FOnPlayerDied OnPlayerDied;
 };
 
