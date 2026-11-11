@@ -48,7 +48,7 @@ void ATheLastPageGameMode::BeginPlay()
         }
     }
 
-    // 맵 정보와 필요한 목표 등록이 끝난 뒤 진행 상태로 전환한다.
+    // 맵 정보와 필요한 목표 등록이 모두 성공한 뒤 진행 상태로 전환한다.
     CurrentGameState->SetStagePhase(EStagePhase::Playing);
 }
 
@@ -204,10 +204,6 @@ bool ATheLastPageGameMode::InitializeCurrentLevelState()
         return false;
     }
 
-    // 현재는 맵 정보 설정으로 준비를 완료한다.
-    // 이후 별도의 준비 작업이 추가되면 해당 작업 완료 시점에 변경한다.
-    CurrentGameState->SetStagePhase(EStagePhase::Playing);
-
     UE_LOG(
         LogTemp,
         Log,
@@ -217,6 +213,82 @@ bool ATheLastPageGameMode::InitializeCurrentLevelState()
         StageIndex
     );
 
+    return true;
+}
+
+bool ATheLastPageGameMode::IsLobbyReadyForTravel() const
+{
+    const ATheLastPageGameState* CurrentGameState =
+        GetGameState<ATheLastPageGameState>();
+
+    return IsValid(CurrentGameState)
+        && CurrentGameState->GetCurrentLevelType() == ELevelType::Lobby
+        && CurrentGameState->GetStagePhase() == EStagePhase::Playing;
+}
+
+bool ATheLastPageGameMode::CanEnterStage(int32 StageIndex) const
+{
+    if (!IsLobbyReadyForTravel() || !StageLevelNames.IsValidIndex(StageIndex))
+    {
+        return false;
+    }
+
+    const UTheLastPageGameInstance* GameInstance =
+        GetGameInstance<UTheLastPageGameInstance>();
+
+    return IsValid(GameInstance) && GameInstance->CanEnterStage(StageIndex);
+}
+
+bool ATheLastPageGameMode::RequestEnterStage(int32 StageIndex)
+{
+    if (!CanEnterStage(StageIndex))
+    {
+        return false;
+    }
+
+    ATheLastPageGameState* CurrentGameState =
+        GetGameState<ATheLastPageGameState>();
+
+    if (!IsValid(CurrentGameState))
+    {
+        return false;
+    }
+
+    CurrentGameState->SetStagePhase(EStagePhase::Transitioning);
+    UGameplayStatics::OpenLevel(this, StageLevelNames[StageIndex]);
+    return true;
+}
+
+bool ATheLastPageGameMode::CanEnterBossStage() const
+{
+    if (!IsLobbyReadyForTravel() || BossLevelName.IsNone())
+    {
+        return false;
+    }
+
+    const UTheLastPageGameInstance* GameInstance =
+        GetGameInstance<UTheLastPageGameInstance>();
+
+    return IsValid(GameInstance) && GameInstance->CanEnterBossStage();
+}
+
+bool ATheLastPageGameMode::RequestEnterBossStage()
+{
+    if (!CanEnterBossStage())
+    {
+        return false;
+    }
+
+    ATheLastPageGameState* CurrentGameState =
+        GetGameState<ATheLastPageGameState>();
+
+    if (!IsValid(CurrentGameState))
+    {
+        return false;
+    }
+
+    CurrentGameState->SetStagePhase(EStagePhase::Transitioning);
+    UGameplayStatics::OpenLevel(this, BossLevelName);
     return true;
 }
 
@@ -352,6 +424,10 @@ void ATheLastPageGameMode::HandleStageClearTargetDestroyed(
         bClearProcessedThisVisit = false;
         return;
     }
+
+    // 메인 퀘스트 대상 스테이지일 때만 보고 가능 상태로 전환한다.
+    // 재입장 클리어 등으로 전환되지 않아도 스테이지 클리어는 계속 처리한다.
+    GameInstance->MarkMainQuestReadyToTurnIn(StageIndex);
 
     CurrentGameState->SetStagePhase(EStagePhase::Cleared);
 

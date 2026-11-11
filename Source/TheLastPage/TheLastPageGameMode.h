@@ -25,6 +25,23 @@ public:
 
 public:
 
+    // 로비에서 일반 스테이지 입장이 가능한지 확인한다.
+    //
+    UFUNCTION(BlueprintPure, Category = "Stage Entry")
+    bool CanEnterStage(int32 StageIndex) const;
+
+    // 조건을 다시 확인한 뒤 해당 일반 스테이지로 이동 요청을 보낸다.
+    UFUNCTION(BlueprintCallable, Category = "Stage Entry")
+    bool RequestEnterStage(int32 StageIndex);
+
+    // 로비에서 보스 스테이지 입장이 가능한지 확인한다.
+    UFUNCTION(BlueprintPure, Category = "Stage Entry")
+    bool CanEnterBossStage() const;
+
+    // 조건을 다시 확인한 뒤 보스 스테이지로 이동 요청을 보낸다.
+    UFUNCTION(BlueprintCallable, Category = "Stage Entry")
+    bool RequestEnterBossStage();
+
     // 이번 일반 스테이지를 클리어하여 로비 복귀가 가능한지 확인한다.
     UFUNCTION(BlueprintPure, Category = "Stage")
     bool CanReturnToLobby() const;
@@ -44,6 +61,9 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+    // 로비가 입장 요청을 받을 수 있는 상태인지 확인한다.
+    bool IsLobbyReadyForTravel() const;
+
     // 필요한 레벨 이름이 모두 설정되었으며 서로 중복되지 않는지 검사한다.
     bool ValidateLevelSettings() const;
 
