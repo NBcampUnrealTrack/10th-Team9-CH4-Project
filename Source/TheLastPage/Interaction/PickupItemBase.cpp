@@ -65,7 +65,7 @@ float APickupItemBase::GetInteractionDistance_Implementation()
 
 FText APickupItemBase::GetInteractionText_Implementation()
 {
-	return FText::FromString("스킬북 획득");
+	return FText::FromString(TEXT("스킬북 획득"));
 }
 
 bool APickupItemBase::ShouldShowInteractionOutline_Implementation()

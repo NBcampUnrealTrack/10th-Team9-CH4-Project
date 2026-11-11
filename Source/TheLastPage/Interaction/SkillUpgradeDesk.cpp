@@ -54,7 +54,7 @@ float ASkillUpgradeDesk::GetInteractionDistance_Implementation()
 
 FText ASkillUpgradeDesk::GetInteractionText_Implementation()
 {
-	return FText::FromString("스킬 강화");
+	return FText::FromString(TEXT("스킬 강화"));
 }
 
 bool ASkillUpgradeDesk::ShouldShowInteractionOutline_Implementation()

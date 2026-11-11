@@ -96,7 +96,7 @@ float ANPCBase::GetInteractionDistance_Implementation()
 
 FText ANPCBase::GetInteractionText_Implementation()
 {
-	return FText::FromString("대화하기");
+	return FText::FromString(TEXT("대화하기"));
 }
 
 bool ANPCBase::ShouldShowInteractionOutline_Implementation()
