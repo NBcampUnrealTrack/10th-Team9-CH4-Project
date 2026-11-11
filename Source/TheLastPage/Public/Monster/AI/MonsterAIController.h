@@ -29,6 +29,7 @@ public:
 	static const FName Key_IsAttacking;    // Bool    : 공격 동작 중인지
 	static const FName Key_AttackInterval; // Float   : 공격 후 대기 시간 (Wait Blackboard Time에서 사용)
 	static const FName Key_BossPhase;      // Enum    : 보스 현재 페이즈 (보스 전용)
+	static const FName Key_BossPattern;    // Enum(EBossPattern) : 이번에 쓸 패턴 (보스 전용)
 
 protected:
 	/*

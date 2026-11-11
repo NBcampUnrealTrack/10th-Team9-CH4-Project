@@ -11,6 +11,7 @@ const FName AMonsterAIController::Key_InAttackRange = TEXT("bInAttackRange");
 const FName AMonsterAIController::Key_IsAttacking = TEXT("bIsAttacking");
 const FName AMonsterAIController::Key_AttackInterval = TEXT("AttackInterval");
 const FName AMonsterAIController::Key_BossPhase = TEXT("BossPhase");
+const FName AMonsterAIController::Key_BossPattern = TEXT("BossPattern");
 
 AMonsterAIController::AMonsterAIController()
 {
