@@ -28,7 +28,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 // 사망 알림 형식
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPlayerDied);
 
-UENUM()
+UENUM(BlueprintType)
 enum class EPlayerSkill : uint8
 {
 	Heal,
@@ -36,6 +36,13 @@ enum class EPlayerSkill : uint8
 	SingleAttack,
 	WideAttack,
 };
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(
+	FOnSkillCooldownStarted,
+	EPlayerSkill, Skill,
+	float, CooldownSeconds,
+	double, CooldownEndTime
+);
 
 UCLASS(abstract)
 class ATheLastPageCharacter : public ACharacter
@@ -147,5 +154,8 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Combat|Events")
 	FOnPlayerDied OnPlayerDied;
+
+	UPROPERTY(BlueprintAssignable, Category = "Combat|Events")
+	FOnSkillCooldownStarted OnSkillCooldownStarted;
 };
 

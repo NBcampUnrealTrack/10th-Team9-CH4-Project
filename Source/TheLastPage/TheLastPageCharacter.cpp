@@ -292,6 +292,13 @@ bool ATheLastPageCharacter::TryUseSkill(
             return false;
         }
 
+        // MP 소모와 쿨타임 저장이 완료된 시점
+        OnSkillCooldownStarted.Broadcast(
+            Skill,
+            Defaults.CooldownSeconds,
+            NextUseTime
+        );
+
         CurrentHP = FMath::Min(
             CurrentHP + Defaults.EffectAmount,
             MaxHP
@@ -323,11 +330,20 @@ bool ATheLastPageCharacter::TryUseSkill(
         }
     }
 
-    if (ValidTargets.IsEmpty() ||
-        !TryCommitAction(Defaults.MPCost, Defaults.CooldownSeconds, NextUseTime))
+    // 대상 유무와 관계없이 MP와 쿨타임을 확인하고 스킬을 사용한다.
+    if (!TryCommitAction(
+        Defaults.MPCost,
+        Defaults.CooldownSeconds,
+        NextUseTime))
     {
         return false;
     }
+
+    OnSkillCooldownStarted.Broadcast(
+        Skill,
+        Defaults.CooldownSeconds,
+        NextUseTime
+    );
 
     for (AActor* Target : ValidTargets)
     {
