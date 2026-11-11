@@ -57,7 +57,6 @@ protected:
 
 	// NPC가 보유한 대사 목록
 	// FDialogueLine 구조체를 여러 개 저장하는 배열
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dialogue")
 	TArray<FDialogueLine> DialogueLines;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")

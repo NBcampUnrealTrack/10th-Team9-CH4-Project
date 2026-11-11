@@ -84,7 +84,7 @@ protected:
 
 	// 실제 상호작용 거리와 독립적인 외곽선 탐색 반경
 	UPROPERTY(EditDefaultsOnly, Category = "Interaction|Outline")
-	float OutlineDetectionRadius = 350.f;
+	float OutlineDetectionRadius = 250.f;
 
 	// 외곽선 탐색 시 캐릭터가 바라보는 방향을 검사할지 결정
 	UPROPERTY(EditDefaultsOnly, Category = "Interaction|Outline")
