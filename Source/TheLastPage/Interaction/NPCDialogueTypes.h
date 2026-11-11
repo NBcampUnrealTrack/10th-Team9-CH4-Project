@@ -8,7 +8,8 @@ enum class EQuestState : uint8
 {
 	NotStarted,
 	InProgress,
-	Completed
+	Completed,
+	ReadyToTurnIn
 };
 
 // 대사 한 줄에 필요한 정보를 저장하는 구조체
