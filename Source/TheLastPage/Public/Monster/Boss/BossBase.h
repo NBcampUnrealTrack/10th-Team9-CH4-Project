@@ -4,6 +4,7 @@
 #include "Monster/MonsterBase.h"
 #include "BossBase.generated.h"
 
+class ABossArena;
 class USkeletalMeshComponent;
 class UDamageAuraComponent;
 
@@ -15,6 +16,43 @@ enum class EBossPhase : uint8
 	Transition,  // 2페이즈 변신 중 (무적)
 	Phase2,      // 낫(부유): 피자 / 안전지대 / 줄무늬
 	Phase3       // 체력 1: 무적 + 자폭 발악기 → 사망
+};
+
+// 보스가 쓸 수 있는 패턴 목록. BT의 Blackboard 키(BossPattern)에도 이 enum이 들어감.
+UENUM(BlueprintType)
+enum class EBossPattern : uint8
+{
+	None,          // 선택된 패턴 없음 (쓸 수 있는 패턴이 없을 때)
+	Stripes,       // ⑤ 줄무늬 (가로/세로 띠 번갈아)
+	Barrage,       // ② 기관총 + 원형 탄막
+	Pull,          // ⑦ 끌어당기기 (독 장판 쪽으로)
+	Pizza,         // ③ 피자 (4방향 부채꼴 순차)
+	SafeZone,      // ④ 전체 공격 + 작은 안전지대
+	SelfDestruct   // ⑥ 자폭 (3페이즈 전용)
+};
+
+// 패턴 테이블 한 줄. "어느 페이즈에서, 얼마나 자주, 몇 초마다" 쓸 수 있는지.
+// 같은 패턴을 여러 페이즈에서 쓰고 싶으면 줄을 하나 더 추가함. (예: 줄무늬 → Phase1 줄 + Phase2 줄)
+USTRUCT(BlueprintType)
+struct FBossPatternEntry
+{
+	GENERATED_BODY()
+
+	// 어떤 패턴인지
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pattern")
+	EBossPattern Pattern = EBossPattern::None;
+
+	// 이 패턴을 쓸 수 있는 페이즈
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pattern")
+	EBossPhase Phase = EBossPhase::Phase1;
+
+	// 뽑힐 확률 가중치. 2면 1인 패턴보다 두 배 자주 나온다. 0이면 안 나옴.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pattern", meta = (ClampMin = "0"))
+	float Weight = 1.f;
+
+	// 한 번 쓰고 나서 다시 뽑히기까지 기다릴 시간(초)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pattern", meta = (ClampMin = "0"))
+	float Cooldown = 0.f;
 };
 
 // 페이즈가 바뀔 때 방송. 보스 HP바 UI, 연출 등에서 구독
@@ -74,6 +112,14 @@ public:
 	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Boss|Debug")
 	void DebugKill();
 
+	// 현재 페이즈에서 쓸 수 있는 패턴 중 하나를 가중치 랜덤으로 뽑음.
+	// 쿨타임 중인 패턴은 제외하고, 후보가 2개 이상이면 직전 패턴도 제외함(같은 패턴 연속 방지).
+	// 뽑을 게 없으면 None을 반환함. (BT Task에서 호출)
+	EBossPattern SelectNextPattern();
+
+	// public: 보스 방 (패턴 Task에서 사용). 없으면 nullptr.
+	ABossArena* GetArena() const { return Arena; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -102,4 +148,21 @@ protected:
 
 	// 사망 시 독 장판을 끄고 부모(MonsterBase)의 사망 처리를 이어감.
 	virtual void Die(AActor* Killer) override;
+
+	// 패턴 테이블. BP 디테일 패널에서 줄을 추가하고 페이즈/가중치/쿨타임을 설정함.
+	UPROPERTY(EditAnywhere, Category = "Boss|Pattern")
+	TArray<FBossPatternEntry> PatternTable;
+
+	// protected: 이 보스가 싸우는 방. 레벨에 놓은 보스는 디테일에서 스포이드로 지정.
+	// 비워두면 BeginPlay에서 레벨의 첫 번째 BossArena를 자동으로 찾음.
+	UPROPERTY(EditInstanceOnly, Category = "Boss")
+	TObjectPtr<ABossArena> Arena;
+
+private:
+	// PatternTable[i]를 다시 쓸 수 있게 되는 시각(게임 시간, 초). 인덱스는 PatternTable과 같다.
+	TArray<float> PatternReadyTime;
+
+	// 직전에 쓴 패턴 (연속 방지용)
+	EBossPattern LastPattern = EBossPattern::None;
 };
+
