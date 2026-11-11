@@ -4,7 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "CorruptionObject.generated.h"
 
-class USphereComponent;
+class UCapsuleComponent;
 class UNiagaraComponent;
 class ACorruptionObject;
 
@@ -28,7 +28,17 @@ public:
 		AActor* DamageCauser			// 실제 데미지를 발생시킨 액터
 	);
 
+	// 오염체 파괴 상태를 기록하고 외부 시스템에 알린 뒤,
+	// BP에서 파괴 연출을 시작하는 함수
 	void DestroyCorruption();
+
+	// 피격 시 BP에서 붉은색 피격 효과를 실행하는 이벤트
+	UFUNCTION(BlueprintImplementableEvent)
+	void OnHitFlash();
+
+	// 파괴 시 BP에서 디졸브 및 나이아가라 효과를 실행하는 이벤트
+	UFUNCTION(BlueprintImplementableEvent)
+	void OnDestroyEffect();
 
 protected:
 	virtual void BeginPlay() override;
@@ -47,7 +57,7 @@ protected:
 	TObjectPtr<USceneComponent> SceneComp;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
-	TObjectPtr<USphereComponent> SphereComp;
+	TObjectPtr<UCapsuleComponent> CapsuleComp;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> StaticMeshComp;

@@ -51,6 +51,11 @@ void ANPCBase::Interact_Implementation(AActor* Interactor)
 		// 현재 출력할 대사를 복사 없이 참조
 		const FDialogueLine& Dialogue = SelectedDialogue->DialogueLines[CurrentDialogueIndex];
 
+		// 현재 대사 로그 출력
+		UE_LOG(LogTemp, Warning, TEXT("NPC Dialogue [%d] : %s"),
+			CurrentDialogueIndex,
+			*Dialogue.DialogueText.ToString());
+
 		// InteractionComponent를 통해 UI에 현재 대사 전달
 		InteractionComp->NotifyDialogueLine(Dialogue);
 
@@ -59,6 +64,9 @@ void ANPCBase::Interact_Implementation(AActor* Interactor)
 	}
 	else
 	{
+		// 대화종료 알림
+		UE_LOG(LogTemp, Warning, TEXT("대화종료"));
+
 		// 모든 대사를 출력했다면 UI에 대화 종료 알림
 		InteractionComp->NotifyDialogueEnded();
 
