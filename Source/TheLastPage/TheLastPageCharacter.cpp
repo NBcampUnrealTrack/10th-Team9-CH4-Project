@@ -96,8 +96,16 @@ float ATheLastPageCharacter::TakeDamage(
 
         GetWorldTimerManager().ClearTimer(HPRegenTimerHandle);
         GetWorldTimerManager().ClearTimer(MPRegenTimerHandle);
+
+        // 사망 상태 정리를 마친 후 외부에 알림
+        OnHPChanged.Broadcast(CurrentHP, MaxHP);
+        OnPlayerDied.Broadcast();
+
         return AppliedDamage;
     }
+
+    // 살아 있다면 변경된 HP만 알림
+    OnHPChanged.Broadcast(CurrentHP, MaxHP);
 
     // 같은 핸들을 재설정해 마지막 피격부터 8초를 다시 셈.
     GetWorldTimerManager().SetTimer(
@@ -110,16 +118,43 @@ float ATheLastPageCharacter::TakeDamage(
 
 void ATheLastPageCharacter::RegenerateHP()
 {
+    if (CurrentHP <= 0.0f)
+    {
+        return;
+    }
+
+    const float PreviousHP = CurrentHP;
+
     CurrentHP = FMath::Min(CurrentHP + HPRegenAmount, MaxHP);
+
     if (CurrentHP >= MaxHP)
     {
         GetWorldTimerManager().ClearTimer(HPRegenTimerHandle);
+    }
+
+    // 이전 값과 비교하므로 실제로 HP가 바뀐 경우에만 알림을 보냄
+    if (CurrentHP != PreviousHP)
+    {
+        OnHPChanged.Broadcast(CurrentHP, MaxHP);
     }
 }
 
 void ATheLastPageCharacter::RegenerateMP()
 {
+    if (CurrentHP <= 0.0f)
+    {
+        return;
+    }
+
+    const float PreviousMP = CurrentMP;
+
+    //최대 MP에 도달했다면 타이머가 실행되더라도 같은 값을 계속 알리지 않음
     CurrentMP = FMath::Min(CurrentMP + MPRegenAmount, MaxMP);
+
+    if (CurrentMP != PreviousMP)
+    {
+        OnMPChanged.Broadcast(CurrentMP, MaxMP);
+    }
 }
 
 bool ATheLastPageCharacter::IsAttackTargetValid(const AActor* Target) const
@@ -145,8 +180,16 @@ bool ATheLastPageCharacter::TryCommitAction(
         return false;
     }
 
+    const float PreviousMP = CurrentMP;
+
     CurrentMP -= MPCost;
     NextUseTime = CurrentTime + CooldownSeconds;
+
+    if (CurrentMP != PreviousMP)
+    {
+        OnMPChanged.Broadcast(CurrentMP, MaxMP);
+    }
+
     return true;
 }
 
@@ -249,11 +292,17 @@ bool ATheLastPageCharacter::TryUseSkill(
             return false;
         }
 
-        CurrentHP = FMath::Min(CurrentHP + Defaults.EffectAmount, MaxHP);
+        CurrentHP = FMath::Min(
+            CurrentHP + Defaults.EffectAmount,
+            MaxHP
+        );
+
         if (CurrentHP >= MaxHP)
         {
             GetWorldTimerManager().ClearTimer(HPRegenTimerHandle);
         }
+
+        OnHPChanged.Broadcast(CurrentHP, MaxHP);
 
         return true;
     }
