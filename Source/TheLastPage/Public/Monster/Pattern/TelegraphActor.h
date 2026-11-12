@@ -13,7 +13,8 @@ UENUM(BlueprintType)
 enum class ETelegraphShape : uint8
 {
 	Circle,     // 원형 (자폭, 낙하 장판 등)
-	Rectangle   // 직사각형 (줄무늬, 레이저 등)
+	Rectangle,  // 직사각형 (줄무늬, 레이저 등)
+	Sector      // 피자형 (부채꼴 등) 
 };
 
 /*
@@ -53,15 +54,19 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Telegraph")
 	void StartRectangle(float InLength, float InWidth, float InWarningTime, float InDamage);
 
+	// 부채꼴 시작. 액터 위치 = 꼭짓점, 액터 앞방향 = 부채꼴 중심 방향.
+	// InAngleDeg = 부채꼴 전체 각도 (예: 30 → 좌우 15°씩)
+	void StartSector(float InRadius, float InAngleDeg, float InWarningTime, float InDamage);
+
+	// 대상이 범위 안에 있는지 (모양별로 다르게 판정)
+	bool IsInside(const AActor* Target) const;
+
 protected:
 	// 예고 중에만 켜진다. 경과 시간에 따라 데칼의 Progress를 0 → 1로 올림.
 	virtual void Tick(float DeltaSeconds) override;
 
 	// 예고 시간이 끝나면 1회 호출. 원 안의 대상에게 데미지를 줌.
 	void ApplyHit();
-
-	// 대상이 범위 안에 있는지 (모양별로 다르게 판정)
-	bool IsInside(const AActor* Target) const;
 
 	// 루트. 데칼을 붙이기 위한 빈 컴포넌트.
 	UPROPERTY(VisibleAnywhere, Category = "Telegraph")
@@ -83,6 +88,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Telegraph")
 	bool bDrawDebug = true;
 
+	// 부채꼴 머티리얼의 반각 파라미터 이름 (M_Telegraph_Sector의 Scalar Parameter)
+	UPROPERTY(EditDefaultsOnly, Category = "Telegraph")
+	FName HalfAngleParamName = TEXT("HalfAngle");
+
 private:
 
 	// 원형/직사각형 공통 시작 처리 (머티리얼 준비, Tick 켜기)
@@ -96,6 +105,7 @@ private:
 	float Radius = 200.f;       // 원형
 	float HalfLength = 100.f;   // 직사각형: 앞방향 절반 길이
 	float HalfWidth = 100.f;    // 직사각형: 옆방향 절반 폭
+	float HalfAngleDeg = 15.f;   // 부채꼴 반각(도)
 	float WarningTime = 1.f;
 	float Damage = 0.f;
 	float Elapsed = 0.f;     // 예고 시작 후 경과 시간
