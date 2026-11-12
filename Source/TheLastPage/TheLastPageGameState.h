@@ -26,7 +26,8 @@ enum class EStagePhase : uint8
     Preparing     UMETA(DisplayName = "준비 중"),
     Playing       UMETA(DisplayName = "진행 중"),
     Cleared       UMETA(DisplayName = "클리어"),
-    Transitioning UMETA(DisplayName = "전환 중")
+    Transitioning UMETA(DisplayName = "전환 중"),
+    Failed        UMETA(DisplayName = "실패")
 };
 
 /**
