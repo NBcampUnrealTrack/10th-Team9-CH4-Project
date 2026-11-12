@@ -50,6 +50,7 @@ void AStageTransitionActor::Interact_Implementation(AActor* Interactor)
 		return;
 	}
 
+	// 보스 포탈이라면 보스 스테이지 진입 조건 확인 후 이동
 	if (bIsBossPortal)
 	{
 		if (!GM->CanEnterBossStage())
@@ -57,6 +58,7 @@ void AStageTransitionActor::Interact_Implementation(AActor* Interactor)
 			return;
 		}
 
+		// 일반 스테이지 포탈의 진입 조건을 만족하면 해당 스테이지로 이동
 		GM->RequestEnterBossStage();
 		return;
 	}
@@ -150,6 +152,7 @@ void AStageTransitionActor::OnBoxBeginOverlap(UPrimitiveComponent* OverlappedCom
 		return;
 	}
 
+	// 플레이어가 포탈 범위에 진입하면 상호작용 후보로 등록
 	InteractionComp->RegisterOverlapTarget(this);
 
 	UE_LOG(LogTemp, Warning, TEXT("스테이지 입구에 들어감"));
@@ -175,6 +178,7 @@ void AStageTransitionActor::OnBoxEndOverlap(UPrimitiveComponent* OverlappedCompo
 		return;
 	}
 
+	// 플레이어가 포탈 범위를 벗어나면 상호작용 후보에서 제거
 	InteractionComp->UnregisterOverlapTarget(this);
 
 	UE_LOG(LogTemp, Warning, TEXT("스테이지 입구에서 나감"));

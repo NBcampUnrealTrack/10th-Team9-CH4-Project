@@ -54,10 +54,12 @@ void ANPCBase::Interact_Implementation(AActor* Interactor)
 		}
 	}
 
-	// FindStageDialogue로 찾은 대사 묶음을 저장할 주소
+	// 조건에 맞는 대사 묶음을 가리킬 포인터
+	// 조건에 맞는 대사가 없으면 nullptr이 반환됨
 	const FStageDialogue* SelectedDialogue;
 	SelectedDialogue = FindStageDialogue(ClearedStage);
 
+	// 조건에 맞는 대사 묶음을 찾지 못했다면 종료
 	if (!SelectedDialogue)
 	{
 		return;
@@ -94,8 +96,10 @@ void ANPCBase::Interact_Implementation(AActor* Interactor)
 		// 모든 대사를 출력했다면 UI에 대화 종료 알림
 		InteractionComp->NotifyDialogueEnded();
 
+		// 메인 NPC인 경우에만 메인 퀘스트 진행 상태를 변경
 		if (bIsMainNPC)
 		{
+			// 현재 메인 퀘스트 상태를 GameInstance에서 가져옴
 			EQuestState QuestState = GameInstance->GetMainQuestState();
 
 			if (QuestState == EQuestState::ReadyToTurnIn)
@@ -139,11 +143,13 @@ float ANPCBase::GetInteractionDistance_Implementation()
 	return InteractionDistance;
 }
 
+// NPC가 플레이어에게 표시할 상호작용 안내 문구 반환
 FText ANPCBase::GetInteractionText_Implementation()
 {
 	return FText::FromString(TEXT("대화하기"));
 }
 
+// NPC가 상호작용 대상으로 선택되었을 때 외곽선을 표시할지 결정
 bool ANPCBase::ShouldShowInteractionOutline_Implementation()
 {
 	return true;
@@ -152,14 +158,17 @@ bool ANPCBase::ShouldShowInteractionOutline_Implementation()
 // 클리어한 스테이지에 해당하는 대사 묶음을 찾아 반환
 const FStageDialogue* ANPCBase::FindStageDialogue(int32 ClearedStage)
 {
+	// 등록된 스테이지별 대사 묶음을 순회
 	for (const FStageDialogue& CurrentStage : StageDialogues)
 	{
+		// 현재 클리어 개수와 일치하는 대사 묶음을 반환
 		if (CurrentStage.RequiredStage == ClearedStage)
 		{
 			return &CurrentStage;
 		}
 	}
 
+	// 일치하는 대사 묶음이 없으면 nullptr 반환
 	return nullptr;
 }
 

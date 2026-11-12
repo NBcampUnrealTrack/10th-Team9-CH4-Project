@@ -8,7 +8,7 @@
 
 UInteractionComponent::UInteractionComponent()
 {
-	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bCanEverTick = false;
 }
 
 void UInteractionComponent::BeginPlay()
@@ -231,20 +231,25 @@ void UInteractionComponent::EndInteraction()
 	bIsInteracting = false;
 }
 
-// 현재 상호작용 진행 상태 반환
+// 상호작용 상태를 반환하여 외부에서 중복 입력 여부를 확인할 수 있도록 함
 bool UInteractionComponent::IsInteracting() const
 {
 	return bIsInteracting;
 }
 
+// 일정 간격으로 가장 적합한 상호작용 대상을 찾아 갱신
 void UInteractionComponent::UpdateInteractionTarget()
 {
+	// 현재 조건에 맞는 상호작용 대상 탐색
 	AActor* NewTarget = FindInteractionTarget();
 
+	// 이전 대상과 달라졌을 때만 변경 처리
 	if (CurrentTarget != NewTarget)
 	{
+		// 새로운 상호작용 대상을 저장
 		CurrentTarget = NewTarget;
-		
+
+		// UI 등에 대상 변경 사실을 알림
 		OnInteractionTargetChanged.Broadcast(CurrentTarget.Get());
 	}
 }
@@ -423,10 +428,13 @@ void UInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	);
 }
 
+// NPC가 전달한 대사 정보를 델리게이틀르 통해 UI에 알림
 void UInteractionComponent::NotifyDialogueLine(const FDialogueLine& DialogueLine)
 {
 	OnDialogueLineChanged.Broadcast(DialogueLine);
 }
+
+// NPC 대화가 종료되었음을 델리게이트를 통해 UI에 알림
 void UInteractionComponent::NotifyDialogueEnded()
 {
 	OnDialogueEnded.Broadcast();

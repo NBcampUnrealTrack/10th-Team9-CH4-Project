@@ -74,10 +74,12 @@ void ASkillUpgradeDesk::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// 플레이어가 박스에 진입했을 때 실행할 함수 등록
 	BoxComp->OnComponentBeginOverlap.AddDynamic(
 		this, &ASkillUpgradeDesk::OnBoxBeginOverlap
 	);
 
+	// 플레이어가 박스에서 벗어났을 때 실행할 함수 등록
 	BoxComp->OnComponentEndOverlap.AddDynamic(
 		this, &ASkillUpgradeDesk::OnBoxEndOverlap
 	);
@@ -139,6 +141,7 @@ int32 ASkillUpgradeDesk::GetRequiredBookCount(int32 CurrentLevel)
 // 선택한 스킬의 강화 실행 및 성공 여부 반환
 bool ASkillUpgradeDesk::TryUpgradeSkill(EPlayerSkill Skill)
 {
+	// 현재 GameInstance를 프로젝트 전용 GameInstance로 형변환
 	UTheLastPageGameInstance* GameInstance = Cast<UTheLastPageGameInstance>(GetGameInstance());
 
 	// GameInstance가 유효하지 않으면 종료
@@ -163,6 +166,7 @@ bool ASkillUpgradeDesk::TryUpgradeSkill(EPlayerSkill Skill)
 	// Skill에 해당하는 스킬북 종류를 찾아서 저장.
 	ESkillBookType BookType = GetRequiredBookType(Skill);
 
+	// 선택한 스킬에 대응하는 스킬북 종류가 유효한지 검사
 	if (BookType == ESkillBookType::None)
 	{
 		return false;
@@ -181,6 +185,7 @@ bool ASkillUpgradeDesk::TryUpgradeSkill(EPlayerSkill Skill)
 	// 스킬레벨 증가 함수 호출(함수 이름은 임시 지정)
 	GameInstance->SetSkillUpgradeLevel(Skill, CurrentLV + 1);
 
+	// 스킬북 차감에 성공하고 강화 레벨까지 변경했다면 성공 반환
 	return true;
 }
 
@@ -248,6 +253,7 @@ void ASkillUpgradeDesk::OnBoxBeginOverlap(UPrimitiveComponent* OverlappedCompone
 		return;
 	}
 
+	// 플레이어의 상호작용 후보 목록에 강화 데스크 등록
 	InteractionComp->RegisterOverlapTarget(this);
 
 	UE_LOG(LogTemp, Warning, TEXT("강화데스크 상호작용 가능"));
@@ -273,6 +279,7 @@ void ASkillUpgradeDesk::OnBoxEndOverlap(UPrimitiveComponent* OverlappedComponent
 		return;
 	}
 
+	// 플레이어가 범위를 벗어나면 상호작용 후보 목록에서 제거
 	InteractionComp->UnregisterOverlapTarget(this);
 
 	UE_LOG(LogTemp, Warning, TEXT("강화데스크 상호작용 불가"));
