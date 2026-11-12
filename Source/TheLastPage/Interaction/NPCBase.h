@@ -51,6 +51,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Interaction")
 	float InteractionDistance = 250.f;
 
+	// 현재 대화에서 몇 번째 대사를 출력할 차례인지 저장
+	// 대화가 종료되면 0으로 초기화
+	int32 CurrentDialogueIndex = 0;
+
+	// 메인 NPC인지 아닌지 구분하기 위한 변수
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NPC")
+	bool bIsMainNPC = false;
+
 	// NPC의 루트 컴포넌트
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USceneComponent> SceneComp;
@@ -59,8 +67,16 @@ protected:
 	// FDialogueLine 구조체를 여러 개 저장하는 배열
 	TArray<FDialogueLine> DialogueLines;
 
+	// 스테이지 클리어 개수에 따라 출력할 대사 묶음
+	// 블루프린트에서 RequiredStage와 DialogueLines를 설정
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	TArray<FStageDialogue> StageDialogues;
 
-	int32 CurrentDialogueIndex = 0;
+	// 일반 엔딩에 사용할 대사 목록
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|Ending")
+	TArray<FDialogueLine> NormalEndingDialogues;
+
+	// 진엔딩에서 사용할 대사 목록
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|Ending")
+	TArray<FDialogueLine> TrueEndingDialogues;
 };
