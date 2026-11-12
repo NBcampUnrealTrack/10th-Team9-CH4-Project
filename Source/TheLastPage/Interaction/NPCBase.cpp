@@ -1,6 +1,8 @@
 ﻿#include "Interaction/NPCBase.h"
 #include "Interaction/NPCDialogueTypes.h"
 #include "Interaction/InteractionComponent.h"
+#include "TheLastPageGameInstance.h"
+#include "Kismet/GameplayStatics.h"
 
 ANPCBase::ANPCBase()
 {
@@ -27,8 +29,30 @@ void ANPCBase::Interact_Implementation(AActor* Interactor)
 		return;
 	}
 
+	// 스테이지 클리어 기록을 확인하기 위해 게임 인스턴스를 가져온다
+	UTheLastPageGameInstance* GameInstance = Cast<UTheLastPageGameInstance>(
+		UGameplayStatics::GetGameInstance(GetWorld())
+	);
+
+	if (!IsValid(GameInstance))
+	{
+		return;
+	}
+
 	// 게임 시스템에서 클리어 스테이지 기록을 가져올 예정
-	int32 ClearedStage = 1;
+	int32 ClearedStage = 0;
+
+	// 전체 일반 스테이지를 순회
+	for (int32 StageIndex = 0;
+		StageIndex < UTheLastPageGameInstance::NormalStageCount;
+		++StageIndex)
+	{
+		// 해당 스테이지를 클리어했다면 개수 증가
+		if (GameInstance->IsStageCleared(StageIndex))
+		{
+			++ClearedStage;
+		}
+	}
 
 	// FindStageDialogue로 찾은 대사 묶음을 저장할 주소
 	const FStageDialogue* SelectedDialogue;
@@ -69,6 +93,27 @@ void ANPCBase::Interact_Implementation(AActor* Interactor)
 
 		// 모든 대사를 출력했다면 UI에 대화 종료 알림
 		InteractionComp->NotifyDialogueEnded();
+
+		if (bIsMainNPC)
+		{
+			EQuestState QuestState = GameInstance->GetMainQuestState();
+
+			if (QuestState == EQuestState::ReadyToTurnIn)
+			{
+				// 완료한 퀘스트를 보고하고 다음 단계로 진행
+				if (GameInstance->TurnInMainQuest())
+				{
+					// 다음 스테이지 퀘스트 시작
+					GameInstance->StartMainQuest();
+				}
+			}
+
+			else if (QuestState == EQuestState::NotStarted)
+			{
+				// 최초 대화 또는 다음 퀘스트 시작
+				GameInstance->StartMainQuest();
+			}
+		}
 
 		// 다음 대화가 첫 번째 대사부터 시작되도록 초기화
 		CurrentDialogueIndex = 0;

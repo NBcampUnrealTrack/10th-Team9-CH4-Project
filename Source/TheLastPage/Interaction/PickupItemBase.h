@@ -13,7 +13,7 @@ enum class ESkillBookType : uint8
 	Heal			UMETA(DisplayName = "회복"),
 	Area			UMETA(DisplayName = "범위"),
 	Single			UMETA(DisplayName = "단일"),
-	StrongArea		UMETA(DisplayName = "강범위")
+	Wide			UMETA(DisplayName = "강범위")
 };
 
 class USphereComponent;

@@ -51,6 +51,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Interaction")
 	float InteractionDistance = 250.f;
 
+	int32 CurrentDialogueIndex = 0;
+
+	// 메인 NPC인지 아닌지 구분하기 위한 변수
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NPC")
+	bool bIsMainNPC = false;
+
 	// NPC의 루트 컴포넌트
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USceneComponent> SceneComp;
@@ -61,6 +67,4 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	TArray<FStageDialogue> StageDialogues;
-
-	int32 CurrentDialogueIndex = 0;
 };

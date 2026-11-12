@@ -72,6 +72,24 @@ public:
 	UFUNCTION(BlueprintCallable)
 	FSkillUpgradeInfo GetSkillUpgradeInfo(EPlayerSkill Skill);
 
+	UFUNCTION()
+	void OnBoxBeginOverlap(
+		UPrimitiveComponent* OverlappedComponent,	// 이벤트가 발생한 내 컴포넌트(BoxComp)
+		AActor* OtherActor,							// 박스에 들어온 액터
+		UPrimitiveComponent* OtherComp,				// 상대 액터에서 겹친 컴포넌트
+		int32 OtherBodyIndex,						// 상대 컴포넌트의 물리 바디 인덱스
+		bool bFromSweep,							// 이동 중 Sweep 검사로 겹침이 발생했는지
+		const FHitResult& SweepResult				// Sweep으로 감지한 충돌 정보
+	);
+
+	UFUNCTION()
+	void OnBoxEndOverlap(
+		UPrimitiveComponent* OverlappedComponent,
+		AActor* OtherActor,
+		UPrimitiveComponent* OtherComp,
+		int32 OtherBodyIndex
+	);
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -82,7 +100,7 @@ protected:
 
 	// 상호작용 거리
 	UPROPERTY(EditDefaultsOnly, Category = "Interaction")
-	float InteractionDistance = 160.f;
+	float InteractionDistance = 250.f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USceneComponent> SceneComp;

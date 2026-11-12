@@ -33,6 +33,12 @@ public:
 	// 대화 종료를 UI에 알림
 	void NotifyDialogueEnded();
 
+	// 박스에 진입한 상호작용 액터 등록
+	void RegisterOverlapTarget(AActor* TargetActor);
+
+	// 박스에서 나간 액터 제거
+	void UnregisterOverlapTarget(AActor* TargetActor);
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -93,6 +99,9 @@ protected:
 	// 플레이어 상호작용 디버깅 거리(BP에서 On/Off 가능)
 	UPROPERTY(EditAnywhere, Category = "Interaction|Debug")
 	bool bShowDebugRange = false;
+
+	// 상호작용 후보로 보관하는 용도, 박스 안에 있는 동안 유지되는 목록
+	TArray<TWeakObjectPtr<AActor>> CandidateList;
 
 	// 타겟 변경 타이머핸들
 	FTimerHandle UpdateTargetHandle;
