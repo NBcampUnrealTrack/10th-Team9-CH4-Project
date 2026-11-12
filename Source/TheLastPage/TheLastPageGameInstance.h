@@ -9,6 +9,14 @@
 #include "TheLastPageCharacter.h"
 #include "TheLastPageGameInstance.generated.h"
 
+UENUM(BlueprintType)
+enum class EEndingType : uint8
+{
+    None        UMETA(DisplayName = "엔딩 조건 미충족"),
+    NormalEnding UMETA(DisplayName = "노멀 엔딩 - 불완전한 봉인"),
+    TrueEnding  UMETA(DisplayName = "진 엔딩 - 완전한 봉인")
+};
+
 // 책 보유량이 변경되면 해당 책 종류와 변경 후 총보유량을 전달한다.
 // 인자로 변경된 스킬북 타입(이름)과 새로 갱신된 갯수를 인자로 넣음.
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
@@ -53,6 +61,11 @@ public:
     // 유효한 스킬 책의 보유 수량을 1 증가시키고 처리 성공 여부를 반환
     UFUNCTION(BlueprintCallable, Category = "Skill Book")
     bool TryCollectSkillBook(ESkillBookType SkillBookType);
+
+    // 요청한 수량을 한 번에 추가하고 변경된 총보유량을 알린다.
+    // 실패하면 보유량을 변경하지 않는다.
+    UFUNCTION(BlueprintCallable, Category = "Skill Book")
+    bool TryAddSkillBooks(ESkillBookType SkillBookType, int32 Amount);
 
     // 해당 스킬 책의 보유 수량을 반환하고 지원하지 않는 종류는 0을 반환
     UFUNCTION(BlueprintPure, Category = "Skill Book")
@@ -116,6 +129,10 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "Seal Collection")
     int32 GetCollectedSealCount() const;
+
+    // 보스 클리어와 봉인문 수집 상태를 기준으로 엔딩 종류를 반환한다.
+    UFUNCTION(BlueprintPure, Category = "Ending")
+    EEndingType GetAvailableEndingType() const;
 
     // 저장 슬롯은 삭제하지 않고 메모리상의 새 게임 진행만 초기화한다.
     UFUNCTION(BlueprintCallable, Category = "New Game")

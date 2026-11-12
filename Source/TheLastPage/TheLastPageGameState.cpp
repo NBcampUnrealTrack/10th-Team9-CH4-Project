@@ -64,6 +64,7 @@ void ATheLastPageGameState::SetStagePhase(EStagePhase NewPhase)
     case EStagePhase::Playing:
     case EStagePhase::Cleared:
     case EStagePhase::Transitioning:
+    case EStagePhase::Failed:
         break;
 
     default:
