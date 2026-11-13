@@ -49,6 +49,23 @@ void ATelegraphActor::StartRectangle(float InLength, float InWidth, float InWarn
 	BeginWarning(InWarningTime, InDamage);
 }
 
+void ATelegraphActor::StartSector(float InRadius, float InAngleDeg, float InWarningTime, float InDamage)
+{
+	Shape = ETelegraphShape::Sector;
+	Radius = InRadius;
+	HalfAngleDeg = FMath::Clamp(InAngleDeg * 0.5f, 1.f, 180.f);
+
+	// 데칼은 원형과 같은 크기(꼭짓점 중심의 정사각형). 부채꼴 모양은 머티리얼이 잘라냄.
+	Decal->DecalSize = FVector(200.f, Radius, Radius);
+	BeginWarning(InWarningTime, InDamage);
+
+	// MID는 BeginWarning에서 만들어지므로 그 다음에 각도를 넘김.
+	if (DecalMID)
+	{
+		DecalMID->SetScalarParameterValue(HalfAngleParamName, HalfAngleDeg);
+	}
+}
+
 void ATelegraphActor::BeginWarning(float InWarningTime, float InDamage)
 {
 	WarningTime = FMath::Max(InWarningTime, 0.01f);  // 0으로 나누기 방지
@@ -87,7 +104,11 @@ void ATelegraphActor::Tick(float DeltaSeconds)
 	{
 		bActive = false;
 		SetActorTickEnabled(false);
-		ApplyHit();
+		// 데미지 0 = 표시 전용 (끌어당기기 범위, 안전지대 등)
+		if (Damage > 0.f)  
+		{
+			ApplyHit();
+		}
 		Destroy();
 	}
 }
@@ -102,8 +123,21 @@ bool ATelegraphActor::IsInside(const AActor* Target) const
 		return FVector::Dist2D(GetActorLocation(), Target->GetActorLocation()) <= Radius;
 	}
 
+	if (Shape == ETelegraphShape::Sector)
+	{
+		// 부채꼴: 거리 안 + 앞방향과의 각도가 반각 이내
+		const FVector To = Target->GetActorLocation() - GetActorLocation();
+		const FVector2D To2D(To.X, To.Y);
+		if (To2D.Size() > Radius) return false;
+		if (To2D.IsNearlyZero()) return true;  // 꼭짓점 바로 위
+
+		const FVector Fwd = GetActorForwardVector();
+		const float Cos = FVector2D::DotProduct(To2D.GetSafeNormal(), FVector2D(Fwd.X, Fwd.Y).GetSafeNormal());
+		return Cos >= FMath::Cos(FMath::DegreesToRadians(HalfAngleDeg));
+	}
+
 	// 직사각형: 대상 위치를 "텔레그래프 기준 좌표"로 바꿔서 비교
-	// → 직사각형이 회전돼 있어도 X(길이), Y(폭) 범위만 보면 된다.
+	// → 직사각형이 회전돼 있어도 X(길이), Y(폭) 범위만 보면 됨.
 	const FVector Local = GetActorTransform().InverseTransformPositionNoScale(Target->GetActorLocation());
 	return FMath::Abs(Local.X) <= HalfLength && FMath::Abs(Local.Y) <= HalfWidth;
 }
@@ -116,9 +150,9 @@ void ATelegraphActor::ApplyHit()
 	const FVector Center = GetActorLocation();
 
 	// 1. 모양에 맞는 넓은 범위로 후보를 찾는다.
-	FCollisionShape QueryShape = (Shape == ETelegraphShape::Circle)
-		? FCollisionShape::MakeCapsule(Radius, FMath::Max(Radius, HitHalfHeight))
-		: FCollisionShape::MakeBox(FVector(HalfLength, HalfWidth, HitHalfHeight));
+	FCollisionShape QueryShape = (Shape == ETelegraphShape::Rectangle)
+		? FCollisionShape::MakeBox(FVector(HalfLength, HalfWidth, HitHalfHeight))
+		: FCollisionShape::MakeCapsule(Radius, FMath::Max(Radius, HitHalfHeight));
 
 	TArray<FOverlapResult> Overlaps;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(TelegraphHit), false, GetInstigator());
@@ -147,6 +181,23 @@ void ATelegraphActor::ApplyHit()
 		{
 			DrawDebugCircle(World, Center + FVector(0, 0, 5), Radius, 48, Color, false, 0.5f, 0, 3.f,
 				FVector(1, 0, 0), FVector(0, 1, 0), false);
+		}
+		else if (Shape == ETelegraphShape::Sector)
+		{
+			// 양쪽 변 + 호를 선분으로
+			const FVector C = Center + FVector(0, 0, 5);
+			const float Yaw = GetActorRotation().Yaw;
+			const int32 Segments = 16;
+			FVector Prev = C + FRotator(0, Yaw - HalfAngleDeg, 0).Vector() * Radius;
+			DrawDebugLine(World, C, Prev, Color, false, 0.5f, 0, 3.f);
+			for (int32 i = 1; i <= Segments; ++i)
+			{
+				const float A = Yaw - HalfAngleDeg + (2.f * HalfAngleDeg) * i / Segments;
+				const FVector P = C + FRotator(0, A, 0).Vector() * Radius;
+				DrawDebugLine(World, Prev, P, Color, false, 0.5f, 0, 3.f);
+				Prev = P;
+			}
+			DrawDebugLine(World, C, Prev, Color, false, 0.5f, 0, 3.f);
 		}
 		else
 		{

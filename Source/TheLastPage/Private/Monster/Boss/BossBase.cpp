@@ -7,6 +7,8 @@
 #include "Monster/Pattern/DamageAuraComponent.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "Monster/Boss/BossArena.h"
+#include "EngineUtils.h"                     // TActorIterator
 
 ABossBase::ABossBase()
 {
@@ -48,6 +50,23 @@ void ABossBase::BeginPlay()
 	// 시작은 1페이즈: 지팡이만
 	SetScytheEquipped(false);
 	SetPhase(EBossPhase::Phase1);
+
+	// 패턴 쿨타임 기록 초기화. 처음엔 모든 패턴을 바로 쓸 수 있다(0초).
+	PatternReadyTime.Init(0.f, PatternTable.Num());
+
+	// 방이 지정 안 됐으면 레벨에서 찾음. (스폰된 보스도 동작하게)
+	if (!Arena)
+	{
+		for (TActorIterator<ABossArena> It(GetWorld()); It; ++It)
+		{
+			Arena = *It;
+			break;
+		}
+	}
+	if (!Arena)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Boss] BossArena가 레벨에 없음. 방 기준 패턴은 실행되지 않음"));
+	}
 }
 
 float ABossBase::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
@@ -99,6 +118,7 @@ void ABossBase::FinishDesperation()
 
 	// 발악기가 끝나면 스스로 사망 (MonsterBase의 사망 처리: 드랍, OnMonsterDied 방송 등)
 	CurrentHP = 0.f;
+	BroadcastHealth();
 	Die(nullptr);
 }
 
@@ -181,5 +201,89 @@ void ABossBase::DebugKill()
 {
 	if (IsDead()) return;
 	CurrentHP = 0.f;
+	BroadcastHealth();
 	Die(nullptr);   // 독 장판 끄기 → 드랍 → OnMonsterDied 방송까지 실제 사망과 똑같이 진행
+}
+
+EBossPattern ABossBase::SelectNextPattern()
+{
+	const UWorld* World = GetWorld();
+	if (!World || IsDead())
+	{
+		return EBossPattern::None;
+	}
+	// ※ IsInvincible()로 막으면 안 됨. Phase3(무적)에서도 자폭 패턴을 뽑아야 하기 때문.
+	//   Transition 페이즈는 테이블에 줄이 없으니 자연스럽게 None이 나옴.
+
+	// 안전장치: 테이블 크기와 쿨타임 배열 크기가 다르면 다시 맞춤.
+	if (PatternReadyTime.Num() != PatternTable.Num())
+	{
+		PatternReadyTime.Init(0.f, PatternTable.Num());
+	}
+
+	const float Now = World->GetTimeSeconds();  // 게임 시간(일시정지하면 같이 멈춤)
+
+	// 1. 후보 모으기: 현재 페이즈 + 가중치 > 0 + 쿨타임 끝난 줄
+	TArray<int32> Candidates;  // PatternTable의 인덱스를 담음
+	for (int32 i = 0; i < PatternTable.Num(); ++i)
+	{
+		const FBossPatternEntry& Entry = PatternTable[i];
+		if (Entry.Pattern == EBossPattern::None || Entry.Phase != Phase || Entry.Weight <= 0.f)
+		{
+			continue;
+		}
+		if (Now < PatternReadyTime[i])
+		{
+			continue;  // 아직 쿨타임 중
+		}
+		Candidates.Add(i);
+	}
+
+	// 2. 같은 패턴 연속 방지: 직전 패턴을 뺀 목록이 비어 있지 않을 때만 뺌.
+	//    (후보가 직전 패턴 하나뿐이면 어쩔 수 없이 그걸 다시 씀)
+	TArray<int32> WithoutLast = Candidates.FilterByPredicate([this](int32 Index)
+		{
+			return PatternTable[Index].Pattern != LastPattern;
+		});
+	if (WithoutLast.Num() > 0)
+	{
+		Candidates = MoveTemp(WithoutLast);
+	}
+
+	if (Candidates.Num() == 0)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Boss] 사용할 수 있는 패턴 없음 (Phase: %s)"),
+			*UEnum::GetValueAsString(Phase));
+		return EBossPattern::None;
+	}
+
+	// 3. 가중치 랜덤
+	//    예) 줄무늬 2, 탄막 1 → 합계 3 → 0~3 사이에서 뽑아 0~2면 줄무늬, 2~3이면 탄막
+	float TotalWeight = 0.f;
+	for (int32 Index : Candidates)
+	{
+		TotalWeight += PatternTable[Index].Weight;
+	}
+
+	float Roll = FMath::FRandRange(0.f, TotalWeight);
+	int32 Chosen = Candidates.Last();  // 부동소수 오차 대비 기본값
+	for (int32 Index : Candidates)
+	{
+		Roll -= PatternTable[Index].Weight;
+		if (Roll <= 0.f)
+		{
+			Chosen = Index;
+			break;
+		}
+	}
+
+	// 4. 기록: 쿨타임 시작 + 직전 패턴 저장
+	const FBossPatternEntry& Picked = PatternTable[Chosen];
+	PatternReadyTime[Chosen] = Now + Picked.Cooldown;
+	LastPattern = Picked.Pattern;
+
+	UE_LOG(LogTemp, Log, TEXT("[Boss] 패턴 선택: %s (Phase: %s, 후보 %d개)"),
+		*UEnum::GetValueAsString(Picked.Pattern), *UEnum::GetValueAsString(Phase), Candidates.Num());
+
+	return Picked.Pattern;
 }

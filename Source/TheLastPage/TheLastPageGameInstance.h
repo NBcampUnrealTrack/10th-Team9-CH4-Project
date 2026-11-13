@@ -5,8 +5,17 @@
 #include "CoreMinimal.h"
 #include "Engine/GameInstance.h"
 #include "Interaction/PickupItemBase.h"
+#include "Interaction/NPCDialogueTypes.h"
 #include "TheLastPageCharacter.h"
 #include "TheLastPageGameInstance.generated.h"
+
+UENUM(BlueprintType)
+enum class EEndingType : uint8
+{
+    None        UMETA(DisplayName = "엔딩 조건 미충족"),
+    NormalEnding UMETA(DisplayName = "노멀 엔딩 - 불완전한 봉인"),
+    TrueEnding  UMETA(DisplayName = "진 엔딩 - 완전한 봉인")
+};
 
 // 책 보유량이 변경되면 해당 책 종류와 변경 후 총보유량을 전달한다.
 // 인자로 변경된 스킬북 타입(이름)과 새로 갱신된 갯수를 인자로 넣음.
@@ -18,6 +27,25 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 
 // 저장된 진행 데이터의 복원이 모두 끝났음을 알리기 위한 Delegate.
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnProgressLoaded);
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+    FOnMainQuestStateChanged,
+    int32, MainQuestStageIndex,
+    EQuestState, NewState
+);
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+    FOnSealCollectionChanged,
+    FName, SealId,
+    bool, bCollected
+);
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+    FOnBossStageClearStateChanged,
+    bool, bCleared
+);
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnProgressReset);
 
 UCLASS()
 class THELASTPAGE_API UTheLastPageGameInstance : public UGameInstance
@@ -33,6 +61,11 @@ public:
     // 유효한 스킬 책의 보유 수량을 1 증가시키고 처리 성공 여부를 반환
     UFUNCTION(BlueprintCallable, Category = "Skill Book")
     bool TryCollectSkillBook(ESkillBookType SkillBookType);
+
+    // 요청한 수량을 한 번에 추가하고 변경된 총보유량을 알린다.
+    // 실패하면 보유량을 변경하지 않는다.
+    UFUNCTION(BlueprintCallable, Category = "Skill Book")
+    bool TryAddSkillBooks(ESkillBookType SkillBookType, int32 Amount);
 
     // 해당 스킬 책의 보유 수량을 반환하고 지원하지 않는 종류는 0을 반환
     UFUNCTION(BlueprintPure, Category = "Skill Book")
@@ -57,6 +90,53 @@ public:
     // 해당 일반 스테이지의 클리어 여부를 반환한다.
     UFUNCTION(BlueprintPure, Category = "Stage Progress")
     bool IsStageCleared(int32 StageIndex) const;
+
+    // 현재 순서의 메인 퀘스트를 조회하고 수락/보고 처리한다.
+    UFUNCTION(BlueprintPure, Category = "Main Quest")
+    int32 GetMainQuestStageIndex() const;
+
+    UFUNCTION(BlueprintPure, Category = "Main Quest")
+    EQuestState GetMainQuestState() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Main Quest")
+    bool StartMainQuest();
+
+    UFUNCTION(BlueprintCallable, Category = "Main Quest")
+    bool MarkMainQuestReadyToTurnIn(int32 StageIndex);
+
+    UFUNCTION(BlueprintCallable, Category = "Main Quest")
+    bool TurnInMainQuest();
+
+    // 이미 클리어한 일반 스테이지는 재입장을 허용한다.
+    UFUNCTION(BlueprintPure, Category = "Stage Progress")
+    bool CanEnterStage(int32 StageIndex) const;
+
+    UFUNCTION(BlueprintPure, Category = "Stage Progress")
+    bool CanEnterBossStage() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Stage Progress")
+    bool MarkBossStageCleared();
+
+    UFUNCTION(BlueprintPure, Category = "Stage Progress")
+    bool IsBossStageCleared() const;
+
+    // SealId는 스테이지별로 고유해야 한다. 이미 보유한 ID는 다시 추가하지 않는다.
+    UFUNCTION(BlueprintCallable, Category = "Seal Collection")
+    bool TryCollectSeal(FName SealId);
+
+    UFUNCTION(BlueprintPure, Category = "Seal Collection")
+    bool HasCollectedSeal(FName SealId) const;
+
+    UFUNCTION(BlueprintPure, Category = "Seal Collection")
+    int32 GetCollectedSealCount() const;
+
+    // 보스 클리어와 봉인문 수집 상태를 기준으로 엔딩 종류를 반환한다.
+    UFUNCTION(BlueprintPure, Category = "Ending")
+    EEndingType GetAvailableEndingType() const;
+
+    // 저장 슬롯은 삭제하지 않고 메모리상의 새 게임 진행만 초기화한다.
+    UFUNCTION(BlueprintCallable, Category = "New Game")
+    void ResetProgressForNewGame();
 
     // 로비 초기화가 완료되어 저장 가능한 상태인지 확인
     UFUNCTION(BlueprintPure, Category = "Save Game")
@@ -83,6 +163,18 @@ public:
     UPROPERTY(BlueprintAssignable, Category = "Save Game")
     FOnProgressLoaded OnProgressLoaded;
 
+    UPROPERTY(BlueprintAssignable, Category = "Main Quest")
+    FOnMainQuestStateChanged OnMainQuestStateChanged;
+
+    UPROPERTY(BlueprintAssignable, Category = "Seal Collection")
+    FOnSealCollectionChanged OnSealCollectionChanged;
+
+    UPROPERTY(BlueprintAssignable, Category = "Stage Progress")
+    FOnBossStageClearStateChanged OnBossStageClearStateChanged;
+
+    UPROPERTY(BlueprintAssignable, Category = "New Game")
+    FOnProgressReset OnProgressReset;
+
 private:
     // 실행 중 유지하는 책 수량이며, 파일 저장은 별도의 SaveGame에서 처리
     // 책 보유량 저장 Map
@@ -97,4 +189,16 @@ private:
     // 과거에 클리어한 일반 스테이지의 인덱스를 중복 없이 보관한다.
     UPROPERTY(Transient)
     TSet<int32> ClearedStageIndices;
+
+    UPROPERTY(Transient)
+    int32 MainQuestStageIndex = 0;
+
+    UPROPERTY(Transient)
+    EQuestState MainQuestState = EQuestState::NotStarted;
+
+    UPROPERTY(Transient)
+    bool bBossStageCleared = false;
+
+    UPROPERTY(Transient)
+    TSet<FName> CollectedSealIds;
 };

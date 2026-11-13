@@ -1,8 +1,10 @@
 ﻿#include "Interaction/SkillUpgradeDesk.h"
-#include "Components/BoxComponent.h"
+#include "Interaction/InteractionComponent.h"
 #include "Interaction/PickupItemBase.h"
+#include "Components/BoxComponent.h"
 #include "TheLastPageGameInstance.h"
 #include "TheLastPageCharacter.h"
+#include "Kismet/GameplayStatics.h"
 
 ASkillUpgradeDesk::ASkillUpgradeDesk()
 {
@@ -24,7 +26,7 @@ ASkillUpgradeDesk::ASkillUpgradeDesk()
 	// 모든 채널을 일단 무시
 	BoxComp->SetCollisionResponseToAllChannels(ECR_Ignore);
 	// WorldDynamic 객체와 겹침 허용(어떤 채널에 반응할지)
-	BoxComp->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
+	BoxComp->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 	// Overlap 이벤트 생성 활성화
 	BoxComp->SetGenerateOverlapEvents(true);
 
@@ -39,7 +41,13 @@ void ASkillUpgradeDesk::Interact_Implementation(AActor* Interactor)
 
 bool ASkillUpgradeDesk::CanInteract_Implementation(AActor* Interactor)
 {
-	return true;
+	if (!IsValid(Interactor) || !IsValid(BoxComp))
+	{
+		return false;
+	}
+
+	bool bIsOverlapping = BoxComp->IsOverlappingActor(Interactor);
+	return bIsOverlapping;
 }
 
 float ASkillUpgradeDesk::GetInteractionAngle_Implementation()
@@ -54,7 +62,7 @@ float ASkillUpgradeDesk::GetInteractionDistance_Implementation()
 
 FText ASkillUpgradeDesk::GetInteractionText_Implementation()
 {
-	return FText::FromString("스킬 강화");
+	return FText::FromString(TEXT("스킬 강화"));
 }
 
 bool ASkillUpgradeDesk::ShouldShowInteractionOutline_Implementation()
@@ -65,6 +73,16 @@ bool ASkillUpgradeDesk::ShouldShowInteractionOutline_Implementation()
 void ASkillUpgradeDesk::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// 플레이어가 박스에 진입했을 때 실행할 함수 등록
+	BoxComp->OnComponentBeginOverlap.AddDynamic(
+		this, &ASkillUpgradeDesk::OnBoxBeginOverlap
+	);
+
+	// 플레이어가 박스에서 벗어났을 때 실행할 함수 등록
+	BoxComp->OnComponentEndOverlap.AddDynamic(
+		this, &ASkillUpgradeDesk::OnBoxEndOverlap
+	);
 }
 
 // 아래 두 함수는 스킬 강화 실행 함수를 위한 선행 작업
@@ -83,7 +101,7 @@ ESkillBookType ASkillUpgradeDesk::GetRequiredBookType(EPlayerSkill Skill)
 		return ESkillBookType::Single;
 
 	case EPlayerSkill::WideAttack:
-		return ESkillBookType::StrongArea;
+		return ESkillBookType::Wide;
 
 	default:
 		return ESkillBookType::None;
@@ -123,6 +141,7 @@ int32 ASkillUpgradeDesk::GetRequiredBookCount(int32 CurrentLevel)
 // 선택한 스킬의 강화 실행 및 성공 여부 반환
 bool ASkillUpgradeDesk::TryUpgradeSkill(EPlayerSkill Skill)
 {
+	// 현재 GameInstance를 프로젝트 전용 GameInstance로 형변환
 	UTheLastPageGameInstance* GameInstance = Cast<UTheLastPageGameInstance>(GetGameInstance());
 
 	// GameInstance가 유효하지 않으면 종료
@@ -147,6 +166,7 @@ bool ASkillUpgradeDesk::TryUpgradeSkill(EPlayerSkill Skill)
 	// Skill에 해당하는 스킬북 종류를 찾아서 저장.
 	ESkillBookType BookType = GetRequiredBookType(Skill);
 
+	// 선택한 스킬에 대응하는 스킬북 종류가 유효한지 검사
 	if (BookType == ESkillBookType::None)
 	{
 		return false;
@@ -165,6 +185,7 @@ bool ASkillUpgradeDesk::TryUpgradeSkill(EPlayerSkill Skill)
 	// 스킬레벨 증가 함수 호출(함수 이름은 임시 지정)
 	GameInstance->SetSkillUpgradeLevel(Skill, CurrentLV + 1);
 
+	// 스킬북 차감에 성공하고 강화 레벨까지 변경했다면 성공 반환
 	return true;
 }
 
@@ -210,4 +231,56 @@ FSkillUpgradeInfo ASkillUpgradeDesk::GetSkillUpgradeInfo(EPlayerSkill Skill)
 
 	// 현재 레벨, 필요 수량, 보유 수량, 강화 가능 여부를 담은 구조체 반환
 	return Info;
+}
+
+void ASkillUpgradeDesk::OnBoxBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+{
+	// 현재 월드의 인덱스 0번의 플레이어 캐릭터를 가져온다.
+	// GetPlayerCharacter(): 해당 플레이어가 조종하는 Character를 반환
+	ACharacter* Player = UGameplayStatics::GetPlayerCharacter(GetWorld(), 0);
+
+	if (!IsValid(Player) || OtherActor != Player)
+	{
+		return;
+	}
+
+	// 플레이어가 가진 상호작용 컴포넌트 가져오기
+	UInteractionComponent* InteractionComp =
+		Player->FindComponentByClass<UInteractionComponent>();
+
+	if (!IsValid(InteractionComp))
+	{
+		return;
+	}
+
+	// 플레이어의 상호작용 후보 목록에 강화 데스크 등록
+	InteractionComp->RegisterOverlapTarget(this);
+
+	UE_LOG(LogTemp, Warning, TEXT("강화데스크 상호작용 가능"));
+}
+
+void ASkillUpgradeDesk::OnBoxEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
+{
+	// 현재 월드의 인덱스 0번의 플레이어 캐릭터를 가져온다.
+	// GetPlayerCharacter(): 해당 플레이어가 조종하는 Character를 반환
+	ACharacter* Player = UGameplayStatics::GetPlayerCharacter(GetWorld(), 0);
+
+	if (!IsValid(Player) || OtherActor != Player)
+	{
+		return;
+	}
+
+	// 플레이어가 가진 상호작용 컴포넌트 가져오기
+	UInteractionComponent* InteractionComp =
+		Player->FindComponentByClass<UInteractionComponent>();
+
+	if (!IsValid(InteractionComp))
+	{
+		return;
+	}
+
+	// 플레이어가 범위를 벗어나면 상호작용 후보 목록에서 제거
+	InteractionComp->UnregisterOverlapTarget(this);
+
+	UE_LOG(LogTemp, Warning, TEXT("강화데스크 상호작용 불가"));
 }

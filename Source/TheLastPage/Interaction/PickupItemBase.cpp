@@ -65,7 +65,7 @@ float APickupItemBase::GetInteractionDistance_Implementation()
 
 FText APickupItemBase::GetInteractionText_Implementation()
 {
-	return FText::FromString("스킬북 획득");
+	return FText::FromString(TEXT("스킬북 획득"));
 }
 
 bool APickupItemBase::ShouldShowInteractionOutline_Implementation()
@@ -85,6 +85,7 @@ void APickupItemBase::PickupOverlappingItems()
 	// AddUnique를 사용해 중복 등록 방지
 	OverlappingBooks.AddUnique(this);
 
+	// GameInstance에 저장된 스킬북 보유 정보를 변경하기 위해 참조 획득
 	UTheLastPageGameInstance* GameInstance = Cast<UTheLastPageGameInstance>(GetGameInstance());
 	if (!GameInstance)
 	{
@@ -92,7 +93,7 @@ void APickupItemBase::PickupOverlappingItems()
 		return;
 	}
 
-
+	// 겹친 모든 액터를 순회하며 획득 가능한 스킬북 탐색
 	for (AActor* Item : OverlappingBooks)
 	{
 		// 겹친 액터가 스킬북 클래스인지 확인
@@ -103,6 +104,7 @@ void APickupItemBase::PickupOverlappingItems()
 			continue;
 		}
 
+		// None 타입은 획득할 수 없는 스킬북이므로 제외
 		if (Book->SkillBookType == ESkillBookType::None)
 		{
 			continue;
@@ -111,7 +113,7 @@ void APickupItemBase::PickupOverlappingItems()
 		UE_LOG(LogTemp, Warning, TEXT("Pickup Book Type: %d"), static_cast<int32>(Book->SkillBookType));
 
 
-		// 아이템 획득 성공하면 엑터 파괴
+		// GameInstance에 스킬북 수집을 요청하고 성공 여부 확인
 		bool bSuccess = GameInstance->TryCollectSkillBook(Book->SkillBookType);
 		
 		if (bSuccess)

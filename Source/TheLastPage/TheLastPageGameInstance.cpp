@@ -11,6 +11,33 @@ namespace
 {
     const FString ProgressSlotName = TEXT("TheLastPage_Progress");
     constexpr int32 ProgressUserIndex = 0;
+
+    bool IsValidQuestState(EQuestState State)
+    {
+        switch (State)
+        {
+        case EQuestState::NotStarted:
+        case EQuestState::InProgress:
+        case EQuestState::ReadyToTurnIn:
+        case EQuestState::Completed:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    bool HasAllNormalStagesCleared(const TSet<int32>& ClearedStageIndices)
+    {
+        for (int32 StageIndex = 0; StageIndex < UTheLastPageGameInstance::NormalStageCount; ++StageIndex)
+        {
+            if (!ClearedStageIndices.Contains(StageIndex))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }
 
 UTheLastPageGameInstance::UTheLastPageGameInstance()
@@ -19,7 +46,7 @@ UTheLastPageGameInstance::UTheLastPageGameInstance()
     SkillBookCounts.Add(ESkillBookType::Heal, 0);
     SkillBookCounts.Add(ESkillBookType::Area, 0);
     SkillBookCounts.Add(ESkillBookType::Single, 0);
-    SkillBookCounts.Add(ESkillBookType::StrongArea, 0);
+    SkillBookCounts.Add(ESkillBookType::Wide, 0);
 
     // 강화 데스크가 지원하는 네 스킬 4종과 강화 상태 0강으로 시작.
     SkillUpgradeLevels.Add(EPlayerSkill::Heal, 0);
@@ -28,37 +55,54 @@ UTheLastPageGameInstance::UTheLastPageGameInstance()
     SkillUpgradeLevels.Add(EPlayerSkill::WideAttack, 0);
 }
 
-//수집 기능이 지원 가능한 책인지 보유할 수 있는 양의 최대치를 넘는지 확인 후 차단 혹은 증가 후 반환.
-bool UTheLastPageGameInstance::TryCollectSkillBook(ESkillBookType SkillBookType)
+// 스킬북 추가하기 위한 함수
+bool UTheLastPageGameInstance::TryCollectSkillBook(
+    ESkillBookType SkillBookType)
 {
+    // 월드에서 책 한 권을 획득할 때도 같은 지급 처리를 사용한다.
+    return TryAddSkillBooks(SkillBookType, 1);
+}
+
+// 추가해야할 스킬북 타입과 갯수를 판단하는 함수 (일반 스테이지 클리어 시 2권씩 얻게하기 위함.)
+bool UTheLastPageGameInstance::TryAddSkillBooks(
+    ESkillBookType SkillBookType,
+    int32 Amount)
+{
+    if (Amount <= 0)
+    {
+        return false;
+    }
+
     int32* BookCount = SkillBookCounts.Find(SkillBookType);
-    // 지금 요청한 책은 지원하지 않는 책이니 false 반환.
+
     if (BookCount == nullptr)
     {
         UE_LOG(
             LogTemp,
             Warning,
-            TEXT("스킬 책 수집 실패: 지원하지 않는 종류입니다. Type=%d"),
+            TEXT("스킬 책 지급 실패: 지원하지 않는 종류입니다. Type=%d"),
             static_cast<int32>(SkillBookType)
         );
 
         return false;
     }
 
-    // 정수 범위를 넘어서 수량이 잘못된 값으로 변경되는 것을 방지한다.
-    if (*BookCount >= MAX_int32)
+    // 요청한 수량 전체를 추가할 수 있을 때만 지급한다.
+    if (*BookCount > MAX_int32 - Amount)
     {
         UE_LOG(
             LogTemp,
             Warning,
-            TEXT("스킬 책 수집 실패: 보유 수량이 최대값입니다. Type=%d"),
-            static_cast<int32>(SkillBookType)
+            TEXT("스킬 책 지급 실패: 보유량 한도를 초과합니다. Type=%d, Amount=%d"),
+            static_cast<int32>(SkillBookType),
+            Amount
         );
 
         return false;
     }
 
-    ++(*BookCount);
+    *BookCount += Amount;
+    OnSkillBookCountChanged.Broadcast(SkillBookType, *BookCount);
 
     return true;
 }
@@ -161,6 +205,195 @@ bool UTheLastPageGameInstance::IsStageCleared(int32 StageIndex) const
     return ClearedStageIndices.Contains(StageIndex);
 }
 
+int32 UTheLastPageGameInstance::GetMainQuestStageIndex() const
+{
+    return MainQuestStageIndex;
+}
+
+EQuestState UTheLastPageGameInstance::GetMainQuestState() const
+{
+    return MainQuestState;
+}
+
+bool UTheLastPageGameInstance::StartMainQuest()
+{
+    if (MainQuestStageIndex < 0
+        || MainQuestStageIndex >= NormalStageCount
+        || MainQuestState != EQuestState::NotStarted)
+    {
+        return false;
+    }
+
+    MainQuestState = EQuestState::InProgress;
+    OnMainQuestStateChanged.Broadcast(MainQuestStageIndex, MainQuestState);
+    return true;
+}
+
+bool UTheLastPageGameInstance::MarkMainQuestReadyToTurnIn(int32 StageIndex)
+{
+    if (StageIndex < 0
+        || StageIndex >= NormalStageCount
+        || StageIndex != MainQuestStageIndex
+        || MainQuestState != EQuestState::InProgress
+        || !IsStageCleared(StageIndex))
+    {
+        return false;
+    }
+
+    MainQuestState = EQuestState::ReadyToTurnIn;
+    OnMainQuestStateChanged.Broadcast(MainQuestStageIndex, MainQuestState);
+    return true;
+}
+
+bool UTheLastPageGameInstance::TurnInMainQuest()
+{
+    if (MainQuestStageIndex < 0
+        || MainQuestStageIndex >= NormalStageCount
+        || MainQuestState != EQuestState::ReadyToTurnIn)
+    {
+        return false;
+    }
+
+    ++MainQuestStageIndex;
+    MainQuestState = MainQuestStageIndex == NormalStageCount
+        ? EQuestState::Completed
+        : EQuestState::NotStarted;
+
+    OnMainQuestStateChanged.Broadcast(MainQuestStageIndex, MainQuestState);
+    return true;
+}
+
+bool UTheLastPageGameInstance::CanEnterStage(int32 StageIndex) const
+{
+    if (StageIndex < 0 || StageIndex >= NormalStageCount)
+    {
+        return false;
+    }
+
+    // 과거에 클리어한 스테이지는 봉인문 재도전을 위해 다시 입장할 수 있다.
+    if (IsStageCleared(StageIndex))
+    {
+        return true;
+    }
+
+    return StageIndex == MainQuestStageIndex
+        && MainQuestState == EQuestState::InProgress;
+}
+
+bool UTheLastPageGameInstance::CanEnterBossStage() const
+{
+    return MainQuestStageIndex == NormalStageCount
+        && MainQuestState == EQuestState::Completed
+        && HasAllNormalStagesCleared(ClearedStageIndices);
+}
+
+bool UTheLastPageGameInstance::MarkBossStageCleared()
+{
+    if (bBossStageCleared)
+    {
+        return true;
+    }
+
+    if (!CanEnterBossStage())
+    {
+        return false;
+    }
+
+    bBossStageCleared = true;
+    OnBossStageClearStateChanged.Broadcast(true);
+    return true;
+}
+
+bool UTheLastPageGameInstance::IsBossStageCleared() const
+{
+    return bBossStageCleared;
+}
+
+bool UTheLastPageGameInstance::TryCollectSeal(FName SealId)
+{
+    if (SealId.IsNone() || CollectedSealIds.Contains(SealId))
+    {
+        return false;
+    }
+
+    CollectedSealIds.Add(SealId);
+    OnSealCollectionChanged.Broadcast(SealId, true);
+    return true;
+}
+
+bool UTheLastPageGameInstance::HasCollectedSeal(FName SealId) const
+{
+    return !SealId.IsNone() && CollectedSealIds.Contains(SealId);
+}
+
+int32 UTheLastPageGameInstance::GetCollectedSealCount() const
+{
+    return CollectedSealIds.Num();
+}
+
+EEndingType UTheLastPageGameInstance::GetAvailableEndingType() const
+{
+    // 봉인문을 모두 모았더라도 보스 클리어하기 전에는 엔딩 제공 X.
+    if (!IsBossStageCleared())
+    {
+        return EEndingType::None;
+    }
+
+    int32 CollectedStageSealCount = 0;
+
+    for (int32 StageIndex = 0; StageIndex < NormalStageCount; ++StageIndex)
+    {
+        const FName SealId(
+            *FString::Printf(TEXT("StageSeal_%d"), StageIndex)
+        );
+
+        if (HasCollectedSeal(SealId))
+        {
+            ++CollectedStageSealCount;
+        }
+    }
+    
+    if (CollectedStageSealCount == NormalStageCount)
+    {
+        return EEndingType::TrueEnding;
+    }
+
+    return EEndingType::NormalEnding;
+}
+
+void UTheLastPageGameInstance::ResetProgressForNewGame()
+{
+    for (TPair<ESkillBookType, int32>& Entry : SkillBookCounts)
+    {
+        if (Entry.Value != 0)
+        {
+            Entry.Value = 0;
+            OnSkillBookCountChanged.Broadcast(Entry.Key, 0);
+        }
+    }
+
+    for (TPair<EPlayerSkill, int32>& Entry : SkillUpgradeLevels)
+    {
+        Entry.Value = 0;
+    }
+
+    ClearedStageIndices.Empty();
+    MainQuestStageIndex = 0;
+    MainQuestState = EQuestState::NotStarted;
+    bBossStageCleared = false;
+
+    const TSet<FName> PreviousSealIds = MoveTemp(CollectedSealIds);
+    CollectedSealIds.Empty();
+    for (FName SealId : PreviousSealIds)
+    {
+        OnSealCollectionChanged.Broadcast(SealId, false);
+    }
+
+    OnMainQuestStateChanged.Broadcast(MainQuestStageIndex, MainQuestState);
+    OnBossStageClearStateChanged.Broadcast(false);
+    OnProgressReset.Broadcast();
+}
+
 // 현재의 상황에서 Save가 가능한 상황인지 파악하는 함수
 bool UTheLastPageGameInstance::CanSaveProgress() const
 {
@@ -225,6 +458,10 @@ bool UTheLastPageGameInstance::SaveProgress()
     SaveData->SkillBookCounts = SkillBookCounts;
     SaveData->SkillUpgradeLevels = SkillUpgradeLevels;
     SaveData->ClearedStageIndices = ClearedStageIndices;
+    SaveData->MainQuestStageIndex = MainQuestStageIndex;
+    SaveData->MainQuestState = MainQuestState;
+    SaveData->bBossStageCleared = bBossStageCleared;
+    SaveData->CollectedSealIds = CollectedSealIds;
 
     // SaveData를 슬롯 이름, 인덱스로 하여 저장이 잘되었는지 여부를 bool로 반환
     const bool bSaved = UGameplayStatics::SaveGameToSlot(
@@ -338,12 +575,68 @@ bool UTheLastPageGameInstance::LoadProgress()
         LoadedClearedStageIndices.Add(StageIndex);
     }
 
+    const int32 LoadedMainQuestStageIndex = SaveData->MainQuestStageIndex;
+    const EQuestState LoadedMainQuestState = SaveData->MainQuestState;
+
+    if (LoadedMainQuestStageIndex < 0
+        || LoadedMainQuestStageIndex > NormalStageCount
+        || !IsValidQuestState(LoadedMainQuestState))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("진행 데이터 불러오기 실패: 메인 퀘스트 상태가 잘못되었습니다."));
+        return false;
+    }
+
+    const bool bFinalMainQuestCompleted =
+        LoadedMainQuestStageIndex == NormalStageCount
+        && LoadedMainQuestState == EQuestState::Completed
+        && HasAllNormalStagesCleared(LoadedClearedStageIndices);
+
+    const bool bIntermediateMainQuestStateValid =
+        LoadedMainQuestStageIndex < NormalStageCount
+        && LoadedMainQuestState != EQuestState::Completed
+        && (LoadedMainQuestState != EQuestState::ReadyToTurnIn
+            || LoadedClearedStageIndices.Contains(LoadedMainQuestStageIndex));
+
+    if (!bFinalMainQuestCompleted && !bIntermediateMainQuestStateValid)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("진행 데이터 불러오기 실패: 메인 퀘스트 단계와 상태가 일치하지 않습니다."));
+        return false;
+    }
+
+    TSet<FName> LoadedSealIds;
+    for (FName SealId : SaveData->CollectedSealIds)
+    {
+        if (SealId.IsNone())
+        {
+            UE_LOG(LogTemp, Warning, TEXT("진행 데이터 불러오기 실패: 봉인문 ID가 비어 있습니다."));
+            return false;
+        }
+
+        LoadedSealIds.Add(SealId);
+    }
+
+    if (SaveData->bBossStageCleared
+        && (!bFinalMainQuestCompleted
+            || !HasAllNormalStagesCleared(LoadedClearedStageIndices)))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("진행 데이터 불러오기 실패: 보스 클리어 조건이 충족되지 않았습니다."));
+        return false;
+    }
+
     // 모든 검증이 끝나기 전에는 현재 데이터를 변경하지 않는다.
     const TMap<ESkillBookType, int32> PreviousBookCounts = SkillBookCounts;
+    const int32 PreviousMainQuestStageIndex = MainQuestStageIndex;
+    const EQuestState PreviousMainQuestState = MainQuestState;
+    const bool bPreviousBossStageCleared = bBossStageCleared;
+    const TSet<FName> PreviousSealIds = CollectedSealIds;
 
     SkillBookCounts = LoadedBookCounts;
     SkillUpgradeLevels = MoveTemp(LoadedUpgradeLevels);
     ClearedStageIndices = MoveTemp(LoadedClearedStageIndices);
+    MainQuestStageIndex = LoadedMainQuestStageIndex;
+    MainQuestState = LoadedMainQuestState;
+    bBossStageCleared = SaveData->bBossStageCleared;
+    CollectedSealIds = MoveTemp(LoadedSealIds);
 
     // 두 맵을 모두 반영한 후 변경된 책 수량을 알린다.
     for (const TPair<ESkillBookType, int32>& Entry : LoadedBookCounts)
@@ -356,8 +649,36 @@ bool UTheLastPageGameInstance::LoadProgress()
         }
     }
 
+    if (PreviousMainQuestStageIndex != MainQuestStageIndex
+        || PreviousMainQuestState != MainQuestState)
+    {
+        OnMainQuestStateChanged.Broadcast(MainQuestStageIndex, MainQuestState);
+    }
+
+    if (bPreviousBossStageCleared != bBossStageCleared)
+    {
+        OnBossStageClearStateChanged.Broadcast(bBossStageCleared);
+    }
+
+    for (FName SealId : PreviousSealIds)
+    {
+        if (!CollectedSealIds.Contains(SealId))
+        {
+            OnSealCollectionChanged.Broadcast(SealId, false);
+        }
+    }
+
+    for (FName SealId : CollectedSealIds)
+    {
+        if (!PreviousSealIds.Contains(SealId))
+        {
+            OnSealCollectionChanged.Broadcast(SealId, true);
+        }
+    }
+
     // 책 수량이 같더라도 강화 정보 등 전체 화면을 다시 조회할 수 있게 한다.
     OnProgressLoaded.Broadcast();
 
     return true;
 }
+

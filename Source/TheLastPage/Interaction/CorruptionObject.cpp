@@ -1,5 +1,6 @@
 ﻿#include "Interaction/CorruptionObject.h"
-#include "Components/SphereComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/BoxComponent.h"
 #include "NiagaraComponent.h"
 
 ACorruptionObject::ACorruptionObject()
@@ -9,9 +10,22 @@ ACorruptionObject::ACorruptionObject()
 	SceneComp = CreateDefaultSubobject<USceneComponent>(TEXT("RootComp"));
 	SetRootComponent(SceneComp);
 
-	SphereComp = CreateDefaultSubobject<USphereComponent>(TEXT("SphereCollision"));
-	SphereComp->SetupAttachment(SceneComp);
-	SphereComp->SetSphereRadius(100.f);
+	// 길막/물리용 캡슐
+	CapsuleComp = CreateDefaultSubobject<UCapsuleComponent>(TEXT("CapsuleCollision"));
+	CapsuleComp->SetupAttachment(SceneComp);
+	CapsuleComp->InitCapsuleSize(200.f, 400.f);
+	CapsuleComp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	CapsuleComp->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	CapsuleComp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+
+	// 하단 스킬 피격용 박스
+	SkillHitBox = CreateDefaultSubobject<UBoxComponent>(TEXT("SkillHitBox"));
+	SkillHitBox->SetupAttachment(SceneComp);
+	SkillHitBox->SetBoxExtent(FVector(180.f, 180.f, 100.f));
+	SkillHitBox->SetRelativeLocation(FVector(0.f, 0.f, -250.f));
+	SkillHitBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	SkillHitBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	SkillHitBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
 	StaticMeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CorruptionMesh"));
 	StaticMeshComp->SetupAttachment(SceneComp);
@@ -31,16 +45,24 @@ ACorruptionObject::ACorruptionObject()
 // ApplyDamage로 들어온 데미지를 처리해주는 함수
 void ACorruptionObject::HandleDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType, AController* InstigatedBy, AActor* DamageCauser)
 {
-	// 오염체가 살아 있고, 전달된 데미지가 양수일 때만 HP 감소
-	if (CorruptionHp > 0 && Damage > 0)
+	// 오염체가 파괴되었거나, Hp가 0보다 작거나 같을때
+	// 혹은 데미지가 들어오지 않았을 경우 종료한다.
+	if (bIsDestroyed == true || CorruptionHp <= 0 || Damage <= 0)
 	{
-		CorruptionHp -= Damage;
-
-		CorruptionHp = FMath::Max(0.f, CorruptionHp);
+		return;
 	}
 
+	CorruptionHp -= Damage;
+
+	CorruptionHp = FMath::Max(0.f, CorruptionHp);
+	
+
+	if (CorruptionHp > 0)
+	{
+		OnHitFlash();
+	}
 	//HP가 모두 소진되면 파괴 처리 함수 호출
-	if (CorruptionHp <= 0)
+	else
 	{
 		DestroyCorruption();
 	}
@@ -61,8 +83,8 @@ void ACorruptionObject::DestroyCorruption()
 		// 실제 스테이지 시스템과의 연결은 추후 구현
 		OnCorruptionDestroyed.Broadcast(this);
 		
-		// 월드에서 액터 제거 요청
-		Destroy();
+		// 파괴 요청을 BP에서 하도록 변경
+		OnDestroyEffect();
 	}
 }
 

@@ -2,19 +2,208 @@
 
 #include "TheLastPageGameMode.h"
 #include "Interaction/CorruptionObject.h"
+#include "Monster/Boss/BossBase.h"
+#include "Monster/MonsterBase.h"
 #include "Kismet/GameplayStatics.h"
 #include "TheLastPageGameInstance.h"
 #include "TheLastPageGameState.h"
+#include "TheLastPageCharacter.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 namespace
 {
+    // 일반 스테이지의 클리어 대상 오염체를 구분한다.
     const FName StageClearTargetTag(TEXT("StageClearTarget"));
+
+    // 보스 스테이지의 클리어 대상을 구분한다.
+    const FName BossClearTargetTag(TEXT("BossClearTarget"));
 }
 
 ATheLastPageGameMode::ATheLastPageGameMode()
 {
 	// 현재 맵의 진행 상태를 관리할 GameState 클래스를 지정
 	GameStateClass = ATheLastPageGameState::StaticClass();
+}
+
+void ATheLastPageGameMode::StartPlay()
+{
+    Super::StartPlay();
+
+    // 모든 액터의 BeginPlay 이후, 맵에 미리 배치하여 자동 빙의한 플레이어도 등록한다.
+    BindPlayerDeath(Cast<ATheLastPageCharacter>(
+        UGameplayStatics::GetPlayerCharacter(this, 0)));
+}
+
+void ATheLastPageGameMode::RestartPlayer(AController* NewPlayer)
+{
+    Super::RestartPlayer(NewPlayer);
+
+    // GameMode가 플레이어를 생성하고 빙의시킨 경우에는 이 시점에 연결한다.
+    if (IsValid(NewPlayer))
+    {
+        BindPlayerDeath(Cast<ATheLastPageCharacter>(NewPlayer->GetPawn()));
+    }
+}
+
+void ATheLastPageGameMode::BindPlayerDeath(ATheLastPageCharacter* Player)
+{
+    // 아직 플레이어가 생성되지 않았다면 이후 StartPlay/RestartPlayer에서 등록한다.
+    if (!IsValid(Player))
+    {
+        return;
+    }
+
+    if (RegisteredPlayer.Get() != Player)
+    {
+        // 플레이어가 교체되었다면 이전 캐릭터의 사망 알림을 더 이상 받지 않는다.
+        if (ATheLastPageCharacter* PreviousPlayer = RegisteredPlayer.Get())
+        {
+            PreviousPlayer->OnPlayerDied.RemoveDynamic(
+                this, &ATheLastPageGameMode::HandlePlayerDied);
+        }
+
+        RegisteredPlayer = Player;
+        Player->OnPlayerDied.AddUniqueDynamic(
+            this, &ATheLastPageGameMode::HandlePlayerDied);
+    }
+
+    // 구독하기 전에 사망한 경우도 놓치지 않도록 현재 HP를 확인한다.
+    if (Player->GetCurrentHP() <= 0.0f)
+    {
+        HandlePlayerDied();
+    }
+}
+
+void ATheLastPageGameMode::HandlePlayerDied()
+{
+    ATheLastPageGameState* CurrentGameState = GetGameState<ATheLastPageGameState>();
+    ATheLastPageCharacter* Player = RegisteredPlayer.Get();
+
+    // 유효한 플레이어의 실제 사망만 처리한다.
+    if (!IsValid(CurrentGameState) || !IsValid(Player) || Player->GetCurrentHP() > 0.0f)
+    {
+        return;
+    }
+
+    const ELevelType LevelType = CurrentGameState->GetCurrentLevelType();
+    // 로비 등 전투 스테이지가 아닌 곳에서는 게임오버를 발생시키지 않는다.
+    if (LevelType != ELevelType::NormalStage && LevelType != ELevelType::BossStage)
+    {
+        return;
+    }
+
+    // 확정된 결과는 중복 처리하지 않는다. 클리어 유예 중에는 Playing 상태다.
+    if (CurrentGameState->GetStagePhase() != EStagePhase::Playing)
+    {
+        return;
+    }
+
+    // 아직 보상·진행 기록을 반영하기 전이므로 클리어 예약만 취소하면 된다.
+    GetWorldTimerManager().ClearTimer(StageClearDecisionTimerHandle);
+    bStageClearPending = false;
+    bPendingBossClear = false;
+    CurrentGameState->SetStagePhase(EStagePhase::Failed);
+
+    Player->SetCanBeDamaged(false);
+    Player->GetCharacterMovement()->StopMovementImmediately();
+    Player->GetCharacterMovement()->DisableMovement();
+
+    if (APlayerController* PlayerController = Cast<APlayerController>(Player->GetController()))
+    {
+        // 이동 경로와 게임 입력을 중단하고 게임오버 위젯을 조작할 수 있게 한다.
+        PlayerController->StopMovement();
+        PlayerController->SetIgnoreMoveInput(true);
+        PlayerController->SetIgnoreLookInput(true);
+        FInputModeUIOnly InputMode;
+        PlayerController->SetInputMode(InputMode);
+        PlayerController->bShowMouseCursor = true;
+    }
+
+    // 게임오버 화면 뒤에서 전투가 계속되지 않게 정지한다. 복귀 함수에서 해제한다.
+    if (!UGameplayStatics::SetGamePaused(this, true))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("게임오버 처리: 일시정지 요청에 실패했습니다."));
+    }
+
+    // 이미 주운 강화북과 과거 진행 기록은 GameInstance에 그대로 유지한다.
+    UE_LOG(LogTemp, Log, TEXT("플레이어 사망: 스테이지 실패"));
+    OnStageFailed.Broadcast();
+}
+
+void ATheLastPageGameMode::QueueStageClear(bool bBossClear)
+{
+    // 같은 목표의 중복 알림으로 타이머를 재설정하거나 보상을 중복 지급하지 않는다.
+    if (bClearProcessedThisVisit || bStageClearPending)
+    {
+        return;
+    }
+
+    const ATheLastPageGameState* CurrentGameState = GetGameState<ATheLastPageGameState>();
+    // 사망이 먼저 처리됐다면 Failed이므로 클리어 예약을 받지 않는다.
+    if (!IsValid(CurrentGameState) || CurrentGameState->GetStagePhase() != EStagePhase::Playing)
+    {
+        return;
+    }
+
+    const ELevelType ExpectedLevelType = bBossClear
+        ? ELevelType::BossStage : ELevelType::NormalStage;
+    if (CurrentGameState->GetCurrentLevelType() != ExpectedLevelType)
+    {
+        return;
+    }
+
+    bStageClearPending = true;
+    bPendingBossClear = bBossClear;
+    GetWorldTimerManager().SetTimer(
+        StageClearDecisionTimerHandle, this,
+        &ATheLastPageGameMode::ResolvePendingStageClear,
+        FMath::Max(ClearDecisionDelay, 0.01f), false);
+}
+
+void ATheLastPageGameMode::ResolvePendingStageClear()
+{
+    // 사망이나 레벨 종료로 취소된 예약은 처리하지 않는다.
+    if (!bStageClearPending)
+    {
+        return;
+    }
+
+    const bool bBossClear = bPendingBossClear;
+    bStageClearPending = false;
+    bPendingBossClear = false;
+
+    ATheLastPageGameState* CurrentGameState = GetGameState<ATheLastPageGameState>();
+    if (!IsValid(CurrentGameState) || CurrentGameState->GetStagePhase() != EStagePhase::Playing)
+    {
+        return;
+    }
+
+    // 캐릭터 교체나 사망 이벤트 누락에 대비해 현재 플레이어의 HP도 직접 확인한다.
+    ATheLastPageCharacter* Player = Cast<ATheLastPageCharacter>(
+        UGameplayStatics::GetPlayerCharacter(this, 0));
+    if (!IsValid(Player))
+    {
+        UE_LOG(LogTemp, Error, TEXT("클리어 확정 실패: 플레이어를 찾을 수 없습니다."));
+        return;
+    }
+
+    BindPlayerDeath(Player);
+    if (Player->GetCurrentHP() <= 0.0f)
+    {
+        HandlePlayerDied();
+        return;
+    }
+
+    // 대상 액터는 이미 제거됐을 수 있다. 예약 당시 확인한 종류로 결과를 확정한다.
+    if (bBossClear)
+    {
+        FinalizeBossStageClear();
+    }
+    else
+    {
+        FinalizeNormalStageClear();
+    }
 }
 
 void ATheLastPageGameMode::BeginPlay()
@@ -47,8 +236,15 @@ void ATheLastPageGameMode::BeginPlay()
             return;
         }
     }
+    else if (CurrentGameState->GetCurrentLevelType() == ELevelType::BossStage)
+    {
+        if (!RegisterBossClearTarget())
+        {
+            return;
+        }
+    }
 
-    // 맵 정보와 필요한 목표 등록이 끝난 뒤 진행 상태로 전환한다.
+    // 맵 정보와 필요한 목표 등록이 모두 성공한 뒤 진행 상태로 전환한다.
     CurrentGameState->SetStagePhase(EStagePhase::Playing);
 }
 
@@ -64,6 +260,26 @@ void ATheLastPageGameMode::EndPlay(
     }
 
     StageClearTarget.Reset();
+
+    if (ABossBase* Target = BossClearTarget.Get())
+    {
+        Target->OnMonsterDied.RemoveDynamic(
+            this,
+            &ATheLastPageGameMode::HandleBossClearTargetDied
+        );
+    }
+
+    BossClearTarget.Reset();
+
+    // 맵 종료 후 예약된 클리어나 이전 플레이어의 사망 콜백이 실행되지 않게 정리한다.
+    GetWorldTimerManager().ClearTimer(StageClearDecisionTimerHandle);
+    if (ATheLastPageCharacter* Player = RegisteredPlayer.Get())
+    {
+        Player->OnPlayerDied.RemoveDynamic(this, &ATheLastPageGameMode::HandlePlayerDied);
+    }
+    RegisteredPlayer.Reset();
+    bStageClearPending = false;
+    bPendingBossClear = false;
 
     Super::EndPlay(EndPlayReason);
 }
@@ -137,6 +353,40 @@ bool ATheLastPageGameMode::ValidateLevelSettings() const
         RegisteredLevelNames.Add(StageLevelName);
     }
 
+    if (StageRewardBookTypes.Num()
+        != UTheLastPageGameInstance::NormalStageCount)
+    {
+        UE_LOG(
+            LogTemp,
+            Error,
+            TEXT("보상 설정 오류: 스테이지별 강화북 종류를 4개 등록해야 합니다.")
+        );
+
+        return false;
+    }
+
+    for (const ESkillBookType BookType : StageRewardBookTypes)
+    {
+        switch (BookType)
+        {
+        case ESkillBookType::Heal:
+        case ESkillBookType::Area:
+        case ESkillBookType::Single:
+        case ESkillBookType::Wide:
+            break;
+
+        default:
+            UE_LOG(
+                LogTemp,
+                Error,
+                TEXT("보상 설정 오류: 지원하지 않는 강화북 종류입니다. Type=%d"),
+                static_cast<int32>(BookType)
+            );
+
+            return false;
+        }
+    }
+
     return true;
 }
 
@@ -204,10 +454,6 @@ bool ATheLastPageGameMode::InitializeCurrentLevelState()
         return false;
     }
 
-    // 현재는 맵 정보 설정으로 준비를 완료한다.
-    // 이후 별도의 준비 작업이 추가되면 해당 작업 완료 시점에 변경한다.
-    CurrentGameState->SetStagePhase(EStagePhase::Playing);
-
     UE_LOG(
         LogTemp,
         Log,
@@ -217,6 +463,82 @@ bool ATheLastPageGameMode::InitializeCurrentLevelState()
         StageIndex
     );
 
+    return true;
+}
+
+bool ATheLastPageGameMode::IsLobbyReadyForTravel() const
+{
+    const ATheLastPageGameState* CurrentGameState =
+        GetGameState<ATheLastPageGameState>();
+
+    return IsValid(CurrentGameState)
+        && CurrentGameState->GetCurrentLevelType() == ELevelType::Lobby
+        && CurrentGameState->GetStagePhase() == EStagePhase::Playing;
+}
+
+bool ATheLastPageGameMode::CanEnterStage(int32 StageIndex) const
+{
+    if (!IsLobbyReadyForTravel() || !StageLevelNames.IsValidIndex(StageIndex))
+    {
+        return false;
+    }
+
+    const UTheLastPageGameInstance* GameInstance =
+        GetGameInstance<UTheLastPageGameInstance>();
+
+    return IsValid(GameInstance) && GameInstance->CanEnterStage(StageIndex);
+}
+
+bool ATheLastPageGameMode::RequestEnterStage(int32 StageIndex)
+{
+    if (!CanEnterStage(StageIndex))
+    {
+        return false;
+    }
+
+    ATheLastPageGameState* CurrentGameState =
+        GetGameState<ATheLastPageGameState>();
+
+    if (!IsValid(CurrentGameState))
+    {
+        return false;
+    }
+
+    CurrentGameState->SetStagePhase(EStagePhase::Transitioning);
+    UGameplayStatics::OpenLevel(this, StageLevelNames[StageIndex]);
+    return true;
+}
+
+bool ATheLastPageGameMode::CanEnterBossStage() const
+{
+    if (!IsLobbyReadyForTravel() || BossLevelName.IsNone())
+    {
+        return false;
+    }
+
+    const UTheLastPageGameInstance* GameInstance =
+        GetGameInstance<UTheLastPageGameInstance>();
+
+    return IsValid(GameInstance) && GameInstance->CanEnterBossStage();
+}
+
+bool ATheLastPageGameMode::RequestEnterBossStage()
+{
+    if (!CanEnterBossStage())
+    {
+        return false;
+    }
+
+    ATheLastPageGameState* CurrentGameState =
+        GetGameState<ATheLastPageGameState>();
+
+    if (!IsValid(CurrentGameState))
+    {
+        return false;
+    }
+
+    CurrentGameState->SetStagePhase(EStagePhase::Transitioning);
+    UGameplayStatics::OpenLevel(this, BossLevelName);
     return true;
 }
 
@@ -249,19 +571,20 @@ bool ATheLastPageGameMode::RegisterStageClearTarget()
     {
         ACorruptionObject* Corruption = Cast<ACorruptionObject>(Actor);
 
+        // 유효한 오염체 중 StageClearTarget 태그가 있는 대상만 등록한다.
         if (!IsValid(Corruption)
             || !Corruption->ActorHasTag(StageClearTargetTag))
         {
             continue;
         }
 
-        // 핵심 목표가 여러 개면 임의로 선택하지 않고 설정 오류로 처리한다.
+        // 오염체는 여러 개 있어도 되지만, 클리어 대상 태그는 한 개에만 지정한다.
         if (FoundTarget != nullptr)
         {
             UE_LOG(
                 LogTemp,
                 Error,
-                TEXT("클리어 목표 등록 실패: StageClearTarget 태그는 오염체 한 개에만 지정해야 합니다.")
+                TEXT("클리어 목표 등록 실패: StageClearTarget 태그가 있는 오염체가 여러 개입니다. 한 개만 지정하세요.")
             );
 
             return false;
@@ -295,14 +618,20 @@ bool ATheLastPageGameMode::RegisterStageClearTarget()
 void ATheLastPageGameMode::HandleStageClearTargetDestroyed(
     ACorruptionObject* DestroyedCorruption)
 {
-    if (bClearProcessedThisVisit)
+    // 등록된 핵심 오염체의 파괴 알림만 처리한다.
+    if (!IsValid(DestroyedCorruption)
+        || DestroyedCorruption != StageClearTarget.Get())
     {
         return;
     }
 
-    // 등록된 핵심 오염체의 파괴 알림만 처리한다.
-    if (!IsValid(DestroyedCorruption)
-        || DestroyedCorruption != StageClearTarget.Get())
+    // 여기서는 기록·보상 없이 예약만 한다. 유예 시간 내 사망하면 취소된다.
+    QueueStageClear(false);
+}
+
+void ATheLastPageGameMode::FinalizeNormalStageClear()
+{
+    if (bClearProcessedThisVisit)
     {
         return;
     }
@@ -353,6 +682,92 @@ void ATheLastPageGameMode::HandleStageClearTargetDestroyed(
         return;
     }
 
+    // 메인 퀘스트 대상 스테이지일 때만 보고 가능 상태로 전환한다.
+    // 재입장 클리어 등으로 전환되지 않아도 스테이지 클리어는 계속 처리한다.
+    GameInstance->MarkMainQuestReadyToTurnIn(StageIndex);
+
+    // 스테이지 인덱스로 고유한 봉인문 ID를 만든다.
+    // StageIndex 0~3은 각각 StageSeal_0~StageSeal_3에 대응한다.
+    const FName SealId(
+        *FString::Printf(TEXT("StageSeal_%d"), StageIndex)
+    );
+
+    // 이미 보유한 봉인문은 확률 판정을 하지 않는다.
+    if (!GameInstance->HasCollectedSeal(SealId))
+    {
+        const float DropChance = FMath::Clamp(SealDropChance, 0.0f, 1.0f);
+
+        // 확률이 1이면 반드시 성공하고, 0이면 반드시 실패한다.
+        const bool bShouldCollectSeal =
+            DropChance >= 1.0f
+            || (DropChance > 0.0f && FMath::FRand() < DropChance);
+
+        if (bShouldCollectSeal)
+        {
+            if (GameInstance->TryCollectSeal(SealId))
+            {
+                UE_LOG(
+                    LogTemp,
+                    Log,
+                    TEXT("봉인문 획득 성공: StageIndex=%d, SealId=%s"),
+                    StageIndex,
+                    *SealId.ToString()
+                );
+            }
+        }
+        else
+        {
+            UE_LOG(
+                LogTemp,
+                Log,
+                TEXT("봉인문 확률 판정 실패: StageIndex=%d, 확률=%.2f"),
+                StageIndex,
+                DropChance
+            );
+        }
+    }
+
+    // 봉인문 획득 여부와 관계없이 클리어 보상을 지급한다.
+    constexpr int32 StageClearBookRewardAmount = 2;
+
+    if (StageRewardBookTypes.IsValidIndex(StageIndex))
+    {
+        const ESkillBookType RewardBookType =
+            StageRewardBookTypes[StageIndex];
+
+        if (GameInstance->TryAddSkillBooks(
+            RewardBookType,
+            StageClearBookRewardAmount))
+        {
+            UE_LOG(
+                LogTemp,
+                Log,
+                TEXT("클리어 강화북 지급: StageIndex=%d, Type=%d, Amount=%d"),
+                StageIndex,
+                static_cast<int32>(RewardBookType),
+                StageClearBookRewardAmount
+            );
+        }
+        else
+        {
+            UE_LOG(
+                LogTemp,
+                Error,
+                TEXT("클리어 강화북 지급 실패: StageIndex=%d"),
+                StageIndex
+            );
+        }
+    }
+    else
+    {
+        UE_LOG(
+            LogTemp,
+            Error,
+            TEXT("클리어 강화북 지급 실패: 보상 설정이 없습니다. StageIndex=%d"),
+            StageIndex
+        );
+    }
+
     CurrentGameState->SetStagePhase(EStagePhase::Cleared);
 
     UE_LOG(
@@ -369,9 +784,139 @@ void ATheLastPageGameMode::HandleStageClearTargetDestroyed(
     OnStageCleared.Broadcast(StageIndex);
 }
 
+
+bool ATheLastPageGameMode::RegisterBossClearTarget()
+{
+    TArray<AActor*> BossActors;
+    UGameplayStatics::GetAllActorsOfClass(
+        this,
+        ABossBase::StaticClass(),
+        BossActors
+    );
+
+    ABossBase* FoundTarget = nullptr;
+
+    for (AActor* Actor : BossActors)
+    {
+        ABossBase* Boss = Cast<ABossBase>(Actor);
+
+        if (!IsValid(Boss) || !Boss->ActorHasTag(BossClearTargetTag))
+        {
+            continue;
+        }
+
+        if (FoundTarget != nullptr)
+        {
+            UE_LOG(
+                LogTemp,
+                Error,
+                TEXT("보스 목표 등록 실패: BossClearTarget 태그는 보스 한 개에만 지정해야 합니다.")
+            );
+
+            return false;
+        }
+
+        FoundTarget = Boss;
+    }
+
+    if (!IsValid(FoundTarget) || FoundTarget->IsDead())
+    {
+        UE_LOG(
+            LogTemp,
+            Error,
+            TEXT("보스 목표 등록 실패: BossClearTarget 태그가 있는 살아 있는 보스가 필요합니다.")
+        );
+
+        return false;
+    }
+
+    BossClearTarget = FoundTarget;
+    bClearProcessedThisVisit = false;
+
+    FoundTarget->OnMonsterDied.AddDynamic(
+        this,
+        &ATheLastPageGameMode::HandleBossClearTargetDied
+    );
+
+    return true;
+}
+
+void ATheLastPageGameMode::HandleBossClearTargetDied(
+    AMonsterBase* DeadMonster)
+{
+    // 등록된 보스의 실제 사망 알림만 처리한다.
+    if (!IsValid(DeadMonster)
+        || DeadMonster != BossClearTarget.Get()
+        || !DeadMonster->IsDead())
+    {
+        return;
+    }
+
+    QueueStageClear(true);
+}
+
+void ATheLastPageGameMode::FinalizeBossStageClear()
+{
+    if (bClearProcessedThisVisit)
+    {
+        return;
+    }
+
+    ATheLastPageGameState* CurrentGameState =
+        GetGameState<ATheLastPageGameState>();
+
+    UTheLastPageGameInstance* GameInstance =
+        GetGameInstance<UTheLastPageGameInstance>();
+
+    if (!IsValid(CurrentGameState) || !IsValid(GameInstance))
+    {
+        UE_LOG(
+            LogTemp,
+            Error,
+            TEXT("보스 클리어 실패: GameState 또는 GameInstance가 유효하지 않습니다.")
+        );
+
+        return;
+    }
+
+    if (CurrentGameState->GetCurrentLevelType() != ELevelType::BossStage
+        || CurrentGameState->GetStagePhase() != EStagePhase::Playing)
+    {
+        return;
+    }
+
+    // 델리게이트에서 다시 호출되더라도 중복 처리되지 않도록 먼저 표시한다.
+    bClearProcessedThisVisit = true;
+
+    if (!GameInstance->MarkBossStageCleared())
+    {
+        bClearProcessedThisVisit = false;
+
+        UE_LOG(
+            LogTemp,
+            Error,
+            TEXT("보스 클리어 기록 실패: 일반 스테이지 클리어 및 메인 퀘스트 보고 상태를 확인하세요.")
+        );
+
+        return;
+    }
+
+    CurrentGameState->SetStagePhase(EStagePhase::Cleared);
+
+    UE_LOG(
+        LogTemp,
+        Log,
+        TEXT("보스 스테이지 클리어: 로비 복귀 가능")
+    );
+
+    // 결과창이나 클리어 연출에서 로비 복귀를 요청한다.
+    OnBossStageCleared.Broadcast();
+}
+
+// 해당 스테이지의 상태를 체크하여 로비에 복귀할 수 있는지의 여부 반환 함수
 bool ATheLastPageGameMode::CanReturnToLobby() const
 {
-    if (!bClearProcessedThisVisit || LobbyLevelName.IsNone())
+    if (LobbyLevelName.IsNone())
     {
         return false;
     }
@@ -387,8 +932,30 @@ bool ATheLastPageGameMode::CanReturnToLobby() const
         return false;
     }
 
-    if (CurrentGameState->GetCurrentLevelType() != ELevelType::NormalStage
-        || CurrentGameState->GetStagePhase() != EStagePhase::Cleared)
+    const ELevelType LevelType = CurrentGameState->GetCurrentLevelType();
+    if (LevelType != ELevelType::NormalStage && LevelType != ELevelType::BossStage)
+    {
+        return false;
+    }
+
+    // 실패 시에는 이번 입장의 클리어 기록 없이도 로비로 돌아갈 수 있다.
+    if (CurrentGameState->GetStagePhase() == EStagePhase::Failed)
+    {
+        return true;
+    }
+
+    if (CurrentGameState->GetStagePhase() != EStagePhase::Cleared
+        || !bClearProcessedThisVisit)
+    {
+        return false;
+    }
+
+    if (CurrentGameState->GetCurrentLevelType() == ELevelType::BossStage)
+    {
+        return GameInstance->IsBossStageCleared();
+    }
+
+    if (CurrentGameState->GetCurrentLevelType() != ELevelType::NormalStage)
     {
         return false;
     }
@@ -419,6 +986,8 @@ bool ATheLastPageGameMode::RequestReturnToLobby()
         return false;
     }
 
+    // 실패/클리어 중 어떤 상태에서 요청했는지 보관하여 이동 실패 시 정확히 복원한다.
+    const EStagePhase PreviousPhase = CurrentGameState->GetStagePhase();
     // 연속 클릭이나 다른 경로의 중복 요청을 먼저 차단한다.
     CurrentGameState->SetStagePhase(EStagePhase::Transitioning);
 
@@ -427,7 +996,7 @@ bool ATheLastPageGameMode::RequestReturnToLobby()
     {
         if (!UGameplayStatics::SetGamePaused(this, false))
         {
-            CurrentGameState->SetStagePhase(EStagePhase::Cleared);
+            CurrentGameState->SetStagePhase(PreviousPhase);
 
             UE_LOG(
                 LogTemp,
