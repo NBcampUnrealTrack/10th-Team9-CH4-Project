@@ -12,117 +12,162 @@ ANPCBase::ANPCBase()
 	SetRootComponent(SceneComp);
 }
 
-// NPC와 상호작용했을 때 실행되는 함수
+
 void ANPCBase::Interact_Implementation(AActor* Interactor)
 {
-	// 상호작용을 요청한 액터가 유효한지 검사
-	if (!IsValid(Interactor))
-	{
-		return;
-	}
+    // 상호작용을 요청한 액터의 유효성 검사
+    if (!IsValid(Interactor))
+    {
+        return;
+    }
 
-	// 상호작용한 액터에서 IntreractionComponent를 찾아 가져온다.
-	UInteractionComponent* InteractionComp = Interactor->FindComponentByClass<UInteractionComponent>();
-	// 컴포넌트가 없다면 대화를 진행하지 않음
-	if (!IsValid(InteractionComp))
-	{
-		return;
-	}
+    // 플레이어의 상호작용 컴포넌트 가져오기
+    UInteractionComponent* InteractionComp =
+        Interactor->FindComponentByClass<UInteractionComponent>();
 
-	// 스테이지 클리어 기록을 확인하기 위해 게임 인스턴스를 가져온다
-	UTheLastPageGameInstance* GameInstance = Cast<UTheLastPageGameInstance>(
-		UGameplayStatics::GetGameInstance(GetWorld())
-	);
+    if (!IsValid(InteractionComp))
+    {
+        return;
+    }
 
-	if (!IsValid(GameInstance))
-	{
-		return;
-	}
+    // 퀘스트 및 엔딩 진행도를 관리하는 GameInstance 가져오기
+    UTheLastPageGameInstance* GameInstance =
+        Cast<UTheLastPageGameInstance>(
+            UGameplayStatics::GetGameInstance(GetWorld()));
 
-	// 게임 시스템에서 클리어 스테이지 기록을 가져올 예정
-	int32 ClearedStage = 0;
+    if (!IsValid(GameInstance))
+    {
+        return;
+    }
 
-	// 전체 일반 스테이지를 순회
-	for (int32 StageIndex = 0;
-		StageIndex < UTheLastPageGameInstance::NormalStageCount;
-		++StageIndex)
-	{
-		// 해당 스테이지를 클리어했다면 개수 증가
-		if (GameInstance->IsStageCleared(StageIndex))
-		{
-			++ClearedStage;
-		}
-	}
+    // 현재 출력할 대사 배열
+    const TArray<FDialogueLine>* SelectedLine = nullptr;
 
-	// 조건에 맞는 대사 묶음을 가리킬 포인터
-	// 조건에 맞는 대사가 없으면 nullptr이 반환됨
-	const FStageDialogue* SelectedDialogue;
-	SelectedDialogue = FindStageDialogue(ClearedStage);
+    // 현재 메인 퀘스트 진행 단계와 상태
+    const int32 QuestStage = GameInstance->GetMainQuestStageIndex();
+    const EQuestState QuestState = GameInstance->GetMainQuestState();
 
-	// 조건에 맞는 대사 묶음을 찾지 못했다면 종료
-	if (!SelectedDialogue)
-	{
-		return;
-	}
+    // 현재 엔딩 조건 확인
+    const EEndingType Ending = GameInstance->GetAvailableEndingType();
 
-	// 등록된 대사가 없다면 상호작용 종료
-	if (SelectedDialogue->DialogueLines.IsEmpty())
-	{
-		return;
-	}
+    // 메인 NPC는 엔딩 대사를 가장 우선적으로 선택한다.
+    if (bIsMainNPC)
+    {
+        if (Ending == EEndingType::NormalEnding)
+        {
+            SelectedLine = &NormalEndingDialogues;
+        }
+        else if (Ending == EEndingType::TrueEnding)
+        {
+            SelectedLine = &TrueEndingDialogues;
+        }
+    }
 
-	// 현재 인덱스에 해당하는 대사가 존재하는지 확인
-	if (SelectedDialogue->DialogueLines.IsValidIndex(CurrentDialogueIndex))
-	{
-		// 현재 출력할 대사를 복사 없이 참조
-		const FDialogueLine& Dialogue = SelectedDialogue->DialogueLines[CurrentDialogueIndex];
+    // 엔딩 대사가 선택되지 않았다면 일반 대사 선택
+    if (SelectedLine == nullptr)
+    {
+        // 기본적으로 현재 퀘스트 단계를 사용한다.
+        int32 DialogueStage = QuestStage;
 
-		// 현재 대사 로그 출력
-		UE_LOG(LogTemp, Warning, TEXT("NPC Dialogue [%d] : %s"),
-			CurrentDialogueIndex,
-			*Dialogue.DialogueText.ToString());
+        // 현재 구역 클리어 후 보고 대기 상태라면
+        // 다음 구역의 메인 대사를 출력한다.
+        if (QuestState == EQuestState::ReadyToTurnIn)
+        {
+            DialogueStage = QuestStage + 1;
+        }
 
-		// InteractionComponent를 통해 UI에 현재 대사 전달
-		InteractionComp->NotifyDialogueLine(Dialogue);
+        // 해당 단계에 등록된 대사 묶음 찾기
+        const FStageDialogue* SelectedDialogue =
+            FindStageDialogue(DialogueStage);
 
-		// 다음 상호작용에서 다음 대사를 출력하도록 인덱스 증가
-		CurrentDialogueIndex++;
-	}
-	else
-	{
-		// 대화종료 알림
-		UE_LOG(LogTemp, Warning, TEXT("대화종료"));
+        if (!SelectedDialogue)
+        {
+            return;
+        }
 
-		// 모든 대사를 출력했다면 UI에 대화 종료 알림
-		InteractionComp->NotifyDialogueEnded();
+        // 퀘스트 진행 중 또는 모든 일반 구역 완료 상태라면
+        // 재대화 안내 멘트를 출력한다.
+        if (QuestState == EQuestState::InProgress ||
+            QuestState == EQuestState::Completed)
+        {
+            SelectedLine = &SelectedDialogue->RepeatDialogueLines;
+        }
+        else
+        {
+            // 최초 대화 또는 다음 구역으로 넘어가는 메인 대화
+            SelectedLine = &SelectedDialogue->DialogueLines;
+        }
+    }
 
-		// 메인 NPC인 경우에만 메인 퀘스트 진행 상태를 변경
-		if (bIsMainNPC)
-		{
-			// 현재 메인 퀘스트 상태를 GameInstance에서 가져옴
-			EQuestState QuestState = GameInstance->GetMainQuestState();
+    // 출력할 대사가 없다면 상호작용 종료
+    if (SelectedLine == nullptr || SelectedLine->IsEmpty())
+    {
+        return;
+    }
 
-			if (QuestState == EQuestState::ReadyToTurnIn)
-			{
-				// 완료한 퀘스트를 보고하고 다음 단계로 진행
-				if (GameInstance->TurnInMainQuest())
-				{
-					// 다음 스테이지 퀘스트 시작
-					GameInstance->StartMainQuest();
-				}
-			}
+    // 아직 출력할 대사가 남아 있다면
+    if (SelectedLine->IsValidIndex(CurrentDialogueIndex))
+    {
+        // 현재 인덱스에 해당하는 대사 가져오기
+        const FDialogueLine& Dialogue =
+            (*SelectedLine)[CurrentDialogueIndex];
 
-			else if (QuestState == EQuestState::NotStarted)
-			{
-				// 최초 대화 또는 다음 퀘스트 시작
-				GameInstance->StartMainQuest();
-			}
-		}
+        // 디버그 로그 출력
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("NPC Dialogue [%d] : %s"),
+            CurrentDialogueIndex,
+            *Dialogue.DialogueText.ToString()
+        );
 
-		// 다음 대화가 첫 번째 대사부터 시작되도록 초기화
-		CurrentDialogueIndex = 0;
-	}
+        // 현재 대사를 UI에 전달
+        InteractionComp->NotifyDialogueLine(Dialogue);
+
+        // 다음 대사 인덱스로 이동
+        CurrentDialogueIndex++;
+    }
+    else
+    {
+        // 모든 대사를 출력했으므로 대화 종료
+        UE_LOG(LogTemp, Warning, TEXT("대화종료"));
+
+        // 대화 종료 이벤트 전달
+        InteractionComp->NotifyDialogueEnded();
+
+        // 메인 NPC의 엔딩 대화 완료 처리
+        if (bIsMainNPC && Ending != EEndingType::None)
+        {
+            InteractionComp->NotifyEndingDialogueCompleted(Ending);
+        }
+
+        // 엔딩이 아닌 메인 NPC 대화에서 퀘스트 진행 처리
+        if (bIsMainNPC && Ending == EEndingType::None)
+        {
+            if (QuestState == EQuestState::ReadyToTurnIn)
+            {
+                // 현재 구역 퀘스트 완료 보고
+                if (GameInstance->TurnInMainQuest())
+                {
+                    // 다음 구역이 존재하면 퀘스트 시작
+                    // 마지막 일반 구역 완료 시에는 Completed이므로 시작되지 않음
+                    GameInstance->StartMainQuest();
+                }
+            }
+            else if (QuestState == EQuestState::NotStarted)
+            {
+                // 첫 메인 대화 종료 후 퀘스트 시작
+                GameInstance->StartMainQuest();
+            }
+
+            // InProgress, Completed에서는 퀘스트 상태를 변경하지 않는다.
+        }
+
+        // 다음 대화를 처음부터 출력하도록 초기화
+        CurrentDialogueIndex = 0;
+    }
 }
+
 
 // NPC가 현재 상호작용 가능한 상태인지 검사
 bool ANPCBase::CanInteract_Implementation(AActor* Interactor)

@@ -1,5 +1,6 @@
 ﻿#include "Interaction/InteractionComponent.h"
 #include "Interaction/InteractableInterface.h"
+#include "Interaction/NPCBase.h"
 #include "Components/MeshComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/OverlapResult.h"
@@ -197,16 +198,24 @@ AActor* UInteractionComponent::FindInteractionTarget()
 	return BestTarget;
 }
 
-// 선택한 대상의 Interact() 호출
+// 상호작용 입력을 처리하는 함수
 void UInteractionComponent::TryInteract()
 {
-	// 이미 지속형 상호작용이 진행 중이라면 새 입력 무시
+	// 이미 NPC와 대화 중이라면 새로운 상호작용 대상을 탐색하지 않는다.
+	// 현재 대화 중인 NPC의 다음 대사만 진행한다.
+	if (ActiveDialogueNPC.IsValid())
+	{
+		AdvanceDialogue();
+		return;
+	}
+
+	// 다른 지속형 상호작용이 진행 중이라면 입력을 무시한다.
 	if (bIsInteracting)
 	{
 		return;
 	}
 
-	// 주변에서 방향과 거리 조건을 만족하는 최적 대상 탐색
+	// 주변에서 거리, 방향 등의 조건을 만족하는 상호작용 대상을 탐색한다.
 	AActor* TargetActor = FindInteractionTarget();
 
 	// 상호작용 대상이 없으며 종료
@@ -215,8 +224,43 @@ void UInteractionComponent::TryInteract()
 		return;
 	}
 
-	// 선택한 액터의 상호작용 함수 실행
+	// 선택한 대상이 NPC라면 현재 대화 대상으로 지정한다.
+	// 일반 아이템이나 강화 데스크는 저장하지 않는다.
+	if (Cast<ANPCBase>(TargetActor))
+	{
+		ActiveDialogueNPC = TargetActor;
+	}
+
+	// 선택한 액터의 Interact() 함수를 호출한다.
+	// NPC라면 대사를 출력하고, 다른 액터라면 기존 상호작용을 실행한다.
 	IInteractableInterface::Execute_Interact(TargetActor, GetOwner());
+
+	// NPC와 상호작용했지만 실제 대사가 시작되지 않는 경우
+	// 저장된 NPC 참조를 해제한다.
+	if (ActiveDialogueNPC.IsValid() && !bIsInteracting)
+	{
+		ActiveDialogueNPC.Reset();
+	}
+}
+
+// 현재 대화 중인 NPC의 다음 대사를 진행한다.
+void UInteractionComponent::AdvanceDialogue()
+{
+	// 약한 참조에서 실제 NPC 액터를 가져온다.
+	AActor* NPC = ActiveDialogueNPC.Get();
+
+	// 대화 도중 NPC가 제거되었거나 유효하지 않다면
+	// 대화 상태를 초기화하고 종료한다.
+	if (!IsValid(NPC))
+	{
+		ActiveDialogueNPC.Reset();
+		EndInteraction();
+		return;
+	}
+
+	// 현재 NPC의 Interact()를 다시 호출한다.
+	// NPCBase에서 CurrentDialogueIndex를 이용해 다음 대사를 출력한다.
+	IInteractableInterface::Execute_Interact(NPC, GetOwner());
 }
 
 // 지속형 상호작용이 시작되면 중복 입력을 막도록 잠금
@@ -428,14 +472,38 @@ void UInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	);
 }
 
-// NPC가 전달한 대사 정보를 델리게이틀르 통해 UI에 알림
+// NPC가 전달한 대사 정보를 델리게이트를 통해 UI에 알린다.
 void UInteractionComponent::NotifyDialogueLine(const FDialogueLine& DialogueLine)
 {
+	// 대사가 출력되었으므로 대화 진행 상태로 변경한다.
+	// 일반 상호작용과 구분하기 위해 bIsInteracting을 true로 설정한다.
+	BeginInteraction();
+
+	// UI에 현재 대사 정보를 전달한다.
+	// SpeakerName과 DialogueText가 함께 전달된다.
 	OnDialogueLineChanged.Broadcast(DialogueLine);
 }
 
 // NPC 대화가 종료되었음을 델리게이트를 통해 UI에 알림
 void UInteractionComponent::NotifyDialogueEnded()
 {
+	// 현재 대화 중인 NPC 참조를 해제한다.
+	ActiveDialogueNPC.Reset();
+
+	// 상호작용 상태를 해제하여 새로운 상호작용을 허용한다.
+	EndInteraction();
+
+	// UI에 대화 종료를 알린다.
+	// 대화창을 닫는 등의 처리는 UI에서 담당한다.
 	OnDialogueEnded.Broadcast();
+}
+
+void UInteractionComponent::NotifyEndingDialogueCompleted(EEndingType EndingType)
+{
+	// 엔딩 대화 종료 시 엔딩 종류를 로그로 출력
+	UE_LOG(LogTemp, Warning, TEXT("엔딩 대화 종료! EndingType: %d"),
+		static_cast<int32>(EndingType));
+
+	// 엔딩 종류를 UI에 전달하는 델리게이트 실행
+	OnEndingDialogueCompleted.Broadcast(EndingType);
 }
