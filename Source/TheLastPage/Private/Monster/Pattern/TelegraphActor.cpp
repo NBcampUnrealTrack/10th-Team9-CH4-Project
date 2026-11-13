@@ -104,7 +104,11 @@ void ATelegraphActor::Tick(float DeltaSeconds)
 	{
 		bActive = false;
 		SetActorTickEnabled(false);
-		ApplyHit();
+		// 데미지 0 = 표시 전용 (끌어당기기 범위, 안전지대 등)
+		if (Damage > 0.f)  
+		{
+			ApplyHit();
+		}
 		Destroy();
 	}
 }

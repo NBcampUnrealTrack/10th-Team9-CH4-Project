@@ -118,6 +118,7 @@ void ABossBase::FinishDesperation()
 
 	// 발악기가 끝나면 스스로 사망 (MonsterBase의 사망 처리: 드랍, OnMonsterDied 방송 등)
 	CurrentHP = 0.f;
+	BroadcastHealth();
 	Die(nullptr);
 }
 
@@ -200,6 +201,7 @@ void ABossBase::DebugKill()
 {
 	if (IsDead()) return;
 	CurrentHP = 0.f;
+	BroadcastHealth();
 	Die(nullptr);   // 독 장판 끄기 → 드랍 → OnMonsterDied 방송까지 실제 사망과 똑같이 진행
 }
 

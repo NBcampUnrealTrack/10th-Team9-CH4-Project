@@ -99,6 +99,7 @@ float AMonsterBase::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 
 	// 체력 감소. Clamp로 0 아래 / 최대치 위로 벗어나지 않게 함.
 	CurrentHP = FMath::Clamp(CurrentHP - Actual, 0.f, Stats.MaxHP);
+	BroadcastHealth();  // HP바 갱신 (사망 처리보다 먼저 → 0이 된 것도 UI에 반영)
 
 	if (CurrentHP <= 0.f)
 	{

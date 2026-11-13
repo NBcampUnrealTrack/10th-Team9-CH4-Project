@@ -19,6 +19,9 @@ class UBehaviorTree;
 */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMonsterDied, AMonsterBase*, DeadMonster);
 
+// 체력이 바뀔 때 방송. HP바 UI에서 구독. (몬스터, 현재 체력, 최대 체력)
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnMonsterHealthChanged, AMonsterBase*, Monster, float, CurrentHP, float, MaxHP);
+
 USTRUCT(BlueprintType)
 struct FMonsterStatRow : public FTableRowBase
 {
@@ -99,6 +102,14 @@ public:
 	// 사망 알림. 다른 클래스에서 OnMonsterDied.AddDynamic(this, &내클래스::함수)로 구독.
 	UPROPERTY(BlueprintAssignable, Category = "Monster") 
 	FOnMonsterDied OnMonsterDied;
+
+	// 체력 변경 알림. UI: OnHealthChanged에 바인딩 → HP바 갱신
+	UPROPERTY(BlueprintAssignable, Category = "Monster") FOnMonsterHealthChanged OnHealthChanged;
+
+	// 최대 체력 / 체력 비율(0~1, 프로그레스바용)
+	UFUNCTION(BlueprintPure, Category = "Monster") float GetMaxHP() const { return Stats.MaxHP; }
+
+	UFUNCTION(BlueprintPure, Category = "Monster") float GetHPRatio() const { return Stats.MaxHP > 0.f ? CurrentHP / Stats.MaxHP : 0.f; }
 
 protected:
 	/*
@@ -210,6 +221,11 @@ protected:
 	// 드랍할 스킬 책 액터 클래스. 오브젝트 담당이 만든 BP를 지정. 비워두면 드랍하지 않음.
 	UPROPERTY(EditDefaultsOnly, Category = "Monster|Drop")
 	TSubclassOf<AActor> BookDropClass;
+
+	// ---------------- UI ----------------
+
+	// 현재 체력을 OnHealthChanged로 방송. CurrentHP를 바꾼 곳에서 호출한다.
+	void BroadcastHealth() { OnHealthChanged.Broadcast(this, CurrentHP, Stats.MaxHP); }
 
 private:
 
