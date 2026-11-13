@@ -49,6 +49,11 @@ public:
 	// 박스에서 나간 액터 제거
 	void UnregisterOverlapTarget(AActor* TargetActor);
 
+	// 현재 대화 중인 NPC의 다음 대사를 진행한다.
+	// F / Space / 마우스 좌클릭 입력에서 공통으로 사용할 함수
+	UFUNCTION(BlueprintCallable, Category = "Interaction|Dialogue")
+	void AdvanceDialogue();
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -132,6 +137,10 @@ private:
 	// 현재 외곽선이 활성화된 액터들을 저장
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AActor>> CurrentOutlineTargets;
+
+	// 현재 대화 중인 NPC를 저장한다.
+	// 약한 참조를 사용하여 NPC가 제거되더라도 유효성을 검사할 수 있도록 한다.
+	TWeakObjectPtr<AActor> ActiveDialogueNPC;
 
 	// 현재 지속형 상호작용이 진행 중인지 나타내는 상태
 	// 상호작용을 차단할지 판단하기 위한 상태 변수

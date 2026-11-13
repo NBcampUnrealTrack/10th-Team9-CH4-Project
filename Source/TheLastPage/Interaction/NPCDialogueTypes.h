@@ -31,9 +31,15 @@ struct FStageDialogue
 {
 	GENERATED_BODY()
 
+	// 해당 대화가 출력될 스테이지 진행 단계
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|stage")
 	int32 RequiredStage = 0;
 
+	// 해당 단계에서 처음 출력할 메인 대화
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|stage")
 	TArray<FDialogueLine> DialogueLines;
+
+	// 메인 대화를 완료한 후 다시 말을 걸었을 때 출력할 대화
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|stage")
+	TArray<FDialogueLine> RepeatDialogueLines;
 };
