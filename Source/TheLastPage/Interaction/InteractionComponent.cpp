@@ -439,3 +439,13 @@ void UInteractionComponent::NotifyDialogueEnded()
 {
 	OnDialogueEnded.Broadcast();
 }
+
+void UInteractionComponent::NotifyEndingDialogueCompleted(EEndingType EndingType)
+{
+	// 엔딩 대화 종료 시 엔딩 종류를 로그로 출력
+	UE_LOG(LogTemp, Warning, TEXT("엔딩 대화 종료! EndingType: %d"),
+		static_cast<int32>(EndingType));
+
+	// 엔딩 종류를 UI에 전달하는 델리게이트 실행
+	OnEndingDialogueCompleted.Broadcast(EndingType);
+}

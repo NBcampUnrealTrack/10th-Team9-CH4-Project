@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Interaction/NPCDialogueTypes.h"
+#include "TheLastPageGameInstance.h"
 #include "InteractionComponent.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
@@ -19,6 +20,12 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDialogueEnded);
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+	FOnEndingDialogueCompleted,
+	EEndingType,
+	EndingType
+);
+
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
 class THELASTPAGE_API UInteractionComponent : public UActorComponent
 {
@@ -32,6 +39,9 @@ public:
 	void NotifyDialogueLine(const FDialogueLine& DialogueLine);
 	// 대화 종료를 UI에 알림
 	void NotifyDialogueEnded();
+	// NPC로부터 엔딩 대화 종료 알림을 받아 UI 이벤트를 발생
+	// EndingType: 출력해야 할 엔딩 종류
+	void NotifyEndingDialogueCompleted(EEndingType EndingType);
 
 	// 박스에 진입한 상호작용 액터 등록
 	void RegisterOverlapTarget(AActor* TargetActor);
@@ -82,6 +92,11 @@ public:
 	// 대화 종료 사실을 UI에 전달
 	UPROPERTY(BlueprintAssignable, Category = "Interaction|Dialogue")
 	FOnDialogueEnded OnDialogueEnded;
+
+	// 엔딩 대화 종료 시 UI에 엔딩 종류를 전달하는 이벤트
+	// UI는 이 이벤트를 구독하여 엔딩 종류에 맞는 화면을 출력
+	UPROPERTY(BlueprintAssignable, Category = "Interaction|Ending")
+	FOnEndingDialogueCompleted OnEndingDialogueCompleted;
 
 protected:
 	// 실제 상호작용 대상 탐색에 사용하는 기본 반경

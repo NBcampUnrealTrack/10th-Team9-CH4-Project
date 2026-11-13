@@ -39,43 +39,67 @@ void ANPCBase::Interact_Implementation(AActor* Interactor)
 		return;
 	}
 
-	// 게임 시스템에서 클리어 스테이지 기록을 가져올 예정
-	int32 ClearedStage = 0;
+	const TArray<FDialogueLine>* SelectedLine = nullptr;
 
-	// 전체 일반 스테이지를 순회
-	for (int32 StageIndex = 0;
-		StageIndex < UTheLastPageGameInstance::NormalStageCount;
-		++StageIndex)
+	EEndingType Ending = GameInstance->GetAvailableEndingType();
+
+	if (bIsMainNPC)
 	{
-		// 해당 스테이지를 클리어했다면 개수 증가
-		if (GameInstance->IsStageCleared(StageIndex))
+		if (Ending == EEndingType::NormalEnding)
 		{
-			++ClearedStage;
+			SelectedLine = &NormalEndingDialogues;
+		}
+
+		else if (Ending == EEndingType::TrueEnding)
+		{
+			SelectedLine = &TrueEndingDialogues;
 		}
 	}
 
-	// 조건에 맞는 대사 묶음을 가리킬 포인터
-	// 조건에 맞는 대사가 없으면 nullptr이 반환됨
-	const FStageDialogue* SelectedDialogue;
-	SelectedDialogue = FindStageDialogue(ClearedStage);
-
-	// 조건에 맞는 대사 묶음을 찾지 못했다면 종료
-	if (!SelectedDialogue)
+	// 엔딩 대사가 선택되지 않았을 때만 일반스테이지 대사 탐색
+	if(SelectedLine == nullptr)
 	{
-		return;
+		// 게임 시스템에서 클리어 스테이지 기록을 가져올 예정
+		int32 ClearedStage = 0;
+
+		// 전체 일반 스테이지를 순회
+		for (int32 StageIndex = 0;
+			StageIndex < UTheLastPageGameInstance::NormalStageCount;
+			++StageIndex)
+		{
+			// 해당 스테이지를 클리어했다면 개수 증가
+			if (GameInstance->IsStageCleared(StageIndex))
+			{
+				++ClearedStage;
+			}
+		}
+
+		// 조건에 맞는 대사 묶음을 가리킬 포인터
+		// 조건에 맞는 대사가 없으면 nullptr이 반환됨
+		const FStageDialogue* SelectedDialogue;
+		SelectedDialogue = FindStageDialogue(ClearedStage);
+
+		// 조건에 맞는 대사 묶음을 찾지 못했다면 종료
+		if (!SelectedDialogue)
+		{
+			return;
+		}
+
+		// 스테이지 대사 배열의 주소를 연결
+		SelectedLine = &SelectedDialogue->DialogueLines;
 	}
 
 	// 등록된 대사가 없다면 상호작용 종료
-	if (SelectedDialogue->DialogueLines.IsEmpty())
+	if (SelectedLine->IsEmpty())
 	{
 		return;
 	}
 
 	// 현재 인덱스에 해당하는 대사가 존재하는지 확인
-	if (SelectedDialogue->DialogueLines.IsValidIndex(CurrentDialogueIndex))
+	if (SelectedLine->IsValidIndex(CurrentDialogueIndex))
 	{
 		// 현재 출력할 대사를 복사 없이 참조
-		const FDialogueLine& Dialogue = SelectedDialogue->DialogueLines[CurrentDialogueIndex];
+		const FDialogueLine& Dialogue = (*SelectedLine)[CurrentDialogueIndex];
 
 		// 현재 대사 로그 출력
 		UE_LOG(LogTemp, Warning, TEXT("NPC Dialogue [%d] : %s"),
@@ -96,8 +120,14 @@ void ANPCBase::Interact_Implementation(AActor* Interactor)
 		// 모든 대사를 출력했다면 UI에 대화 종료 알림
 		InteractionComp->NotifyDialogueEnded();
 
-		// 메인 NPC인 경우에만 메인 퀘스트 진행 상태를 변경
-		if (bIsMainNPC)
+		// 메인 NPC고 엔딩 조건을 충족했다면 엔딩 UI에 알림 전달
+		if (bIsMainNPC && Ending != EEndingType::None)
+		{
+			InteractionComp->NotifyEndingDialogueCompleted(Ending);
+		}
+
+		// 엔딩이 아닐 때만 기존 메인 퀘스트 처리
+		if (bIsMainNPC && Ending == EEndingType::None)
 		{
 			// 현재 메인 퀘스트 상태를 GameInstance에서 가져옴
 			EQuestState QuestState = GameInstance->GetMainQuestState();
@@ -119,7 +149,7 @@ void ANPCBase::Interact_Implementation(AActor* Interactor)
 			}
 		}
 
-		// 다음 대화가 첫 번째 대사부터 시작되도록 초기화
+		// 다음 대화를 위해 인덱스 초기화
 		CurrentDialogueIndex = 0;
 	}
 }

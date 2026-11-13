@@ -1,5 +1,6 @@
 ﻿#include "Interaction/CorruptionObject.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/BoxComponent.h"
 #include "NiagaraComponent.h"
 
 ACorruptionObject::ACorruptionObject()
@@ -9,9 +10,22 @@ ACorruptionObject::ACorruptionObject()
 	SceneComp = CreateDefaultSubobject<USceneComponent>(TEXT("RootComp"));
 	SetRootComponent(SceneComp);
 
+	// 길막/물리용 캡슐
 	CapsuleComp = CreateDefaultSubobject<UCapsuleComponent>(TEXT("CapsuleCollision"));
 	CapsuleComp->SetupAttachment(SceneComp);
 	CapsuleComp->InitCapsuleSize(200.f, 400.f);
+	CapsuleComp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	CapsuleComp->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	CapsuleComp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+
+	// 하단 스킬 피격용 박스
+	SkillHitBox = CreateDefaultSubobject<UBoxComponent>(TEXT("SkillHitBox"));
+	SkillHitBox->SetupAttachment(SceneComp);
+	SkillHitBox->SetBoxExtent(FVector(180.f, 180.f, 100.f));
+	SkillHitBox->SetRelativeLocation(FVector(0.f, 0.f, -250.f));
+	SkillHitBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	SkillHitBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	SkillHitBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
 	StaticMeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CorruptionMesh"));
 	StaticMeshComp->SetupAttachment(SceneComp);
