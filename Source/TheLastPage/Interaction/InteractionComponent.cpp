@@ -4,12 +4,20 @@
 #include "Components/MeshComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/OverlapResult.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 // float 자료형이 표현할 수 있는 최댓값을 사용하기 위한 헤더
 #include "Math/NumericLimits.h"
 
 UInteractionComponent::UInteractionComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+}
+
+bool UInteractionComponent::IsDialogueActive() const
+{
+	// 현재 대화 중인 NPC가 유효하면 true
+	return ActiveDialogueNPC.IsValid();
 }
 
 void UInteractionComponent::BeginPlay()
@@ -253,8 +261,7 @@ void UInteractionComponent::AdvanceDialogue()
 	// 대화 상태를 초기화하고 종료한다.
 	if (!IsValid(NPC))
 	{
-		ActiveDialogueNPC.Reset();
-		EndInteraction();
+		NotifyDialogueEnded();
 		return;
 	}
 
@@ -266,12 +273,42 @@ void UInteractionComponent::AdvanceDialogue()
 // 지속형 상호작용이 시작되면 중복 입력을 막도록 잠금
 void UInteractionComponent::BeginInteraction()
 {
+	if (bIsInteracting)
+	{
+		return;
+	}
+
+	APawn* OwnerPawn = Cast<APawn>(GetOwner());
+
+	if (OwnerPawn)
+	{
+		if (APlayerController* PC = Cast<APlayerController>(OwnerPawn->GetController()))
+		{
+			PC->SetIgnoreMoveInput(true);
+		}
+	}
+
 	bIsInteracting = true;
 }
 
 // 지속형 상호작용이 종료되면 다시 입력을 받을 수 있도록 해제
 void UInteractionComponent::EndInteraction()
 {
+	if (!bIsInteracting)
+	{
+		return;
+	}
+
+	APawn* OwnerPawn = Cast<APawn>(GetOwner());
+
+	if (OwnerPawn)
+	{
+		if (APlayerController* PC = Cast<APlayerController>(OwnerPawn->GetController()))
+		{
+			PC->SetIgnoreMoveInput(false);
+		}
+	}
+
 	bIsInteracting = false;
 }
 

@@ -53,6 +53,11 @@ public:
 	// F / Space / 마우스 좌클릭 입력에서 공통으로 사용할 함수
 	UFUNCTION(BlueprintCallable, Category = "Interaction|Dialogue")
 	void AdvanceDialogue();
+	
+	// 현재 NPC와 대화 중인지 확인
+	// BlueprintPure: BP에서 실행 핀 없이 값을 조회할 수 있음
+	UFUNCTION(BlueprintPure, Category = "Interaction|Dialogue")
+	bool IsDialogueActive() const;
 
 protected:
 	virtual void BeginPlay() override;
