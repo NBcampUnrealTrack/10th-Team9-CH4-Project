@@ -91,6 +91,9 @@ private:
 	double NextBasicAttackTime = 0.0;
 	double NextSkillUseTimes[UE_ARRAY_COUNT(SkillDefaults)] = {};
 
+	// 스킬별로 사용 승인 후 실제 타격을 기다리는지 저장한다.
+	bool bSkillHitPending[UE_ARRAY_COUNT(SkillDefaults)] = {};
+
 	FTimerHandle HPRegenTimerHandle;
 	FTimerHandle MPRegenTimerHandle;
 
@@ -145,6 +148,25 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	bool TryUseSkill(EPlayerSkill Skill, const TArray<AActor*>& Targets);
+
+	// 공격 스킬의 실제 타격 순간에 호출한다.
+	UFUNCTION(BlueprintCallable, Category = "Combat")
+	void ResolveSkillHit(
+		EPlayerSkill Skill,
+		const TArray<AActor*>& Targets
+	);
+
+	// 공격 종료 또는 중단 시 남아 있는 타격 대기를 해제한다.
+	UFUNCTION(BlueprintCallable, Category = "Combat")
+	void CancelSkillHit(EPlayerSkill Skill);
+
+	// E 스킬의 실제 타격 순간에 호출
+	UFUNCTION(BlueprintCallable, Category = "Combat")
+	void ResolveSingleAttack(const TArray<AActor*>& Targets);
+
+	// 애니메이션이 끝나거나 취소되면 남은 타격 대기를 해제
+	UFUNCTION(BlueprintCallable, Category = "Combat")
+	void CancelSingleAttack();
 
 	UPROPERTY(BlueprintAssignable, Category = "Combat|Events")
 	FOnPlayerHPChanged OnHPChanged;

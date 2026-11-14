@@ -314,23 +314,14 @@ bool ATheLastPageCharacter::TryUseSkill(
         return true;
     }
 
-    // 범위 판정에서 같은 적이 여러 번 들어와도 한 번만 피해를 줌.
-    TArray<AActor*> ValidTargets;
-    for (AActor* Target : Targets)
+    // 이전 사용의 타격이나 취소 처리가 끝나기 전에는
+    // 같은 스킬의 새로운 사용으로 대기 상태를 덮어쓰지 않는다.
+    if (bSkillHitPending[SkillIndex])
     {
-        if (!IsAttackTargetValid(Target))
-        {
-            continue;
-        }
-
-        ValidTargets.AddUnique(Target);
-        if (Skill == EPlayerSkill::SingleAttack)
-        {
-            break;
-        }
+        return false;
     }
 
-    // 대상 유무와 관계없이 MP와 쿨타임을 확인하고 스킬을 사용한다.
+    // 대상이 없어도 MP와 쿨타임 조건을 만족하면 사용할 수 있다.
     if (!TryCommitAction(
         Defaults.MPCost,
         Defaults.CooldownSeconds,
@@ -339,22 +330,108 @@ bool ATheLastPageCharacter::TryUseSkill(
         return false;
     }
 
+    // 여기서는 데미지를 주지 않고 실제 타격 신호를 기다린다.
+    bSkillHitPending[SkillIndex] = true;
+
     OnSkillCooldownStarted.Broadcast(
         Skill,
         Defaults.CooldownSeconds,
         NextUseTime
     );
 
-    for (AActor* Target : ValidTargets)
+    return true;
+}
+
+void ATheLastPageCharacter::ResolveSkillHit(
+    EPlayerSkill Skill,
+    const TArray<AActor*>& Targets
+)
+{
+    const int32 SkillIndex = static_cast<int32>(Skill);
+
+    if (SkillIndex < 0 ||
+        SkillIndex >= UE_ARRAY_COUNT(SkillDefaults) ||
+        Skill == EPlayerSkill::Heal)
     {
-        // 앞선 피해 처리에서 다른 대상이 제거됐을 수 있음.
-        if (IsAttackTargetValid(Target))
+        return;
+    }
+
+    // 사용에 성공한 스킬만 타격할 수 있다.
+    if (!bSkillHitPending[SkillIndex])
+    {
+        return;
+    }
+
+    // 노티파이가 중복 호출되어도 한 번만 처리한다.
+    // 대상이 없어도 이번 타격 기회는 소비한다.
+    bSkillHitPending[SkillIndex] = false;
+
+    if (CurrentHP <= 0.0f)
+    {
+        return;
+    }
+
+    const FSkillDefaults& Defaults = SkillDefaults[SkillIndex];
+
+    // 같은 대상이 배열에 여러 번 들어와도 한 번만 공격한다.
+    TArray<AActor*> ValidTargets;
+
+    for (AActor* Target : Targets)
+    {
+        if (!IsAttackTargetValid(Target))
         {
-            UGameplayStatics::ApplyDamage(
-                Target, Defaults.EffectAmount, GetController(), this, nullptr
-            );
+            continue;
+        }
+
+        ValidTargets.AddUnique(Target);
+
+        // E 스킬은 유효한 대상 한 명만 공격한다.
+        if (Skill == EPlayerSkill::SingleAttack)
+        {
+            break;
         }
     }
 
-    return true;
+    for (AActor* Target : ValidTargets)
+    {
+        // 앞선 데미지 처리 도중 다른 대상이 제거될 수 있어 재확인한다.
+        if (!IsAttackTargetValid(Target))
+        {
+            continue;
+        }
+
+        UGameplayStatics::ApplyDamage(
+            Target,
+            Defaults.EffectAmount,
+            GetController(),
+            this,
+            nullptr
+        );
+    }
+}
+
+void ATheLastPageCharacter::CancelSkillHit(EPlayerSkill Skill)
+{
+    const int32 SkillIndex = static_cast<int32>(Skill);
+
+    if (SkillIndex < 0 ||
+        SkillIndex >= UE_ARRAY_COUNT(SkillDefaults))
+    {
+        return;
+    }
+
+    // MP와 쿨타임은 유지하고, 남아 있는 타격 대기만 해제한다.
+    bSkillHitPending[SkillIndex] = false;
+}
+
+void ATheLastPageCharacter::ResolveSingleAttack(
+    const TArray<AActor*>& Targets
+)
+{
+    ResolveSkillHit(EPlayerSkill::SingleAttack, Targets);
+}
+
+void ATheLastPageCharacter::CancelSingleAttack()
+{
+    CancelSkillHit(EPlayerSkill::SingleAttack);
 }
