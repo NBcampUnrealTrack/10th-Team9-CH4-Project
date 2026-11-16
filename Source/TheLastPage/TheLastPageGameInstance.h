@@ -154,6 +154,10 @@ public:
     UFUNCTION(BlueprintPure, Category = "Save Game")
     bool HasSaveData() const;
 
+    // 메인 퀘스트 완료 보고 진행도에 따라 스킬 해금 여부를 반환한다.
+    UFUNCTION(BlueprintPure, Category = "Skill Unlock")
+    bool IsSkillUnlocked(EPlayerSkill Skill) const;
+
     // TryConsumeSkillBooks함수 안에서 책 보유량이 바뀌면 해당 책의 보유량을 갱신되었음을 UI가 알 수 있도록
     // UI가 책 수량 변경을 구독할 때 사용한다.
     UPROPERTY(BlueprintAssignable, Category = "Skill Book")
