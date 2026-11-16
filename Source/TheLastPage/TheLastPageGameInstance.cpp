@@ -425,6 +425,27 @@ bool UTheLastPageGameInstance::HasSaveData() const
     );
 }
 
+bool UTheLastPageGameInstance::IsSkillUnlocked(
+    EPlayerSkill Skill) const
+{
+    switch (Skill)
+    {
+    case EPlayerSkill::Heal:
+        return MainQuestStageIndex >= 1;
+
+    case EPlayerSkill::AreaAttack:
+        return MainQuestStageIndex >= 2;
+
+    case EPlayerSkill::SingleAttack:
+        return MainQuestStageIndex >= 3;
+
+    case EPlayerSkill::WideAttack:
+        return MainQuestStageIndex >= 4;
+
+    default:
+        return false;
+    }
+}
 
 // Save한 후 성공 여부를 반환하는 함수
 bool UTheLastPageGameInstance::SaveProgress()
