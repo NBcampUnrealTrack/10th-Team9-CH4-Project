@@ -80,6 +80,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Barrage", meta = (ClampMin = "0"))
 	float MuzzleForwardOffset = 60.f;
 
+	// 탄이 날아가는 높이(바닥 기준, cm). 보스 크기와 상관없이 플레이어 몸통 높이에 맞춘다.
+	UPROPERTY(EditAnywhere, Category = "Barrage", meta = (ClampMin = "0"))
+	float ProjectileHeight = 90.f;
+
 private:
 	enum class EStage : uint8 { WindUp, Gun, Ring };
 
@@ -88,6 +92,8 @@ private:
 	void SpawnProjectile(const FVector& Location, const FVector& Direction, float Speed, float Damage);
 	void FaceTarget();
 	AActor* GetTarget() const;
+	// 탄 발사 기준점: 보스 위치의 바닥 + ProjectileHeight
+	FVector GetFireOrigin() const;
 
 	TWeakObjectPtr<ABossBase> CachedBoss;
 	TWeakObjectPtr<UBlackboardComponent> CachedBB;

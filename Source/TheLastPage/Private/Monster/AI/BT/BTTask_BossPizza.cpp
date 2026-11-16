@@ -54,7 +54,7 @@ EBTNodeResult::Type UBTTask_BossPizza::ExecuteTask(UBehaviorTreeComponent& Owner
 
 	UE_LOG(LogTemp, Log, TEXT("[Boss] Pizza 순서: %d %d %d %d"), Order[0], Order[1], Order[2], Order[3]);
 
-	// TODO: 시전 몽타주 (PlayCastMontage)
+	Boss->PlayCurrentPatternMontage();  // 테이블에 지정된 시전 동작 (없으면 무시)
 
 	// 첫 조각은 바로
 	SpawnSlice(0);
