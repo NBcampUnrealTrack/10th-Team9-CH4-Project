@@ -1,4 +1,5 @@
 ﻿#include "Interaction/CorruptionObject.h"
+#include "Monster/MonsterBase.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/BoxComponent.h"
 #include "NiagaraComponent.h"
@@ -52,6 +53,14 @@ void ACorruptionObject::HandleDamage(AActor* DamagedActor, float Damage, const U
 		return;
 	}
 
+	// 몬스터가 발생시킨 데미지인지 확인
+	// Cast 성공 = AMonsterBase 또는 이를 상속한 몬스터
+	// 몬스터 공격이라면 오염체의 HP를 감소시키지 않고 종료
+	if (Cast<AMonsterBase>(DamageCauser))
+	{
+		return;
+	}
+
 	CorruptionHp -= Damage;
 
 	CorruptionHp = FMath::Max(0.f, CorruptionHp);
@@ -59,6 +68,7 @@ void ACorruptionObject::HandleDamage(AActor* DamagedActor, float Damage, const U
 
 	if (CorruptionHp > 0)
 	{
+		// 살이 있다면 피격 연출 실행
 		OnHitFlash();
 	}
 	//HP가 모두 소진되면 파괴 처리 함수 호출
