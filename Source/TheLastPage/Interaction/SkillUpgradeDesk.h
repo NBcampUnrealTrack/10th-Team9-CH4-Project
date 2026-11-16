@@ -30,6 +30,10 @@ struct FSkillUpgradeInfo
 	// 강화 활성화
 	UPROPERTY(BlueprintReadOnly, Category = "Upgrade")
 	bool bCanUpgrade = false;
+
+	// 메인 퀘스트 진행으로 해당 스킬이 해금되었는지 여부
+	UPROPERTY(BlueprintReadOnly, Category = "Upgrade")
+	bool bIsUnlocked = false;
 };
 
 UCLASS()

@@ -151,6 +151,12 @@ bool ASkillUpgradeDesk::TryUpgradeSkill(EPlayerSkill Skill)
 		return false;
 	}
 
+	// 잠긴 스킬은 강화할 수 없으며, 재료도 소모하지 않는다.
+	if (!GameInstance->IsSkillUnlocked(Skill))
+	{
+		return false;
+	}
+
 	// 선택한 스킬의 현재 강화 레벨 조회(함수 이름은 임시 지정)
 	int32 CurrentLV = GameInstance->GetSkillUpgradeLevel(Skill);
 
@@ -172,20 +178,33 @@ bool ASkillUpgradeDesk::TryUpgradeSkill(EPlayerSkill Skill)
 		return false;
 	}
 
-	// 스킬북 차감 함수를 호출(함수 이름은 임시 지정)하고 스킬북 차감이 성공했는지 실패했는지 저장
-	bool bConsume = GameInstance->TryConsumeSkillBooks(BookType, RequiredCount);
-
-	if (!bConsume)
+	// 강화에 필요한 스킬북을 충분히 보유하고 있는지 확인
+	if (GameInstance->GetSkillBookCount(BookType) < RequiredCount)
 	{
-		UE_LOG(LogTemp, Error, TEXT("스킬북 수량 부족!"));
+		UE_LOG(LogTemp, Warning, TEXT("스킬북 수량 부족!"));
 		return false;
 	}
 
-	// Skill = 강화할 스킬 지정, CurrentLV + 1 = 변경할 강화 레벨
-	// 스킬레벨 증가 함수 호출(함수 이름은 임시 지정)
-	GameInstance->SetSkillUpgradeLevel(Skill, CurrentLV + 1);
+	// 실제 강화 레벨 변경
+	if (!GameInstance->SetSkillUpgradeLevel(Skill, CurrentLV + 1))
+	{
+		UE_LOG(LogTemp, Error, TEXT("스킬 강화 레벨 변경 실패!"));
+		return false;
+	}
 
-	// 스킬북 차감에 성공하고 강화 레벨까지 변경했다면 성공 반환
+	// 강화 성공 후 스킬북 차감
+	if (!GameInstance->TryConsumeSkillBooks(BookType, RequiredCount))
+	{
+		// 차감 실패 시 이전 강화 레벨로 복구
+		if (!GameInstance->SetSkillUpgradeLevel(Skill, CurrentLV))
+		{
+			UE_LOG(LogTemp, Error, TEXT("강화 레벨 복구 실패!"));
+		}
+
+		UE_LOG(LogTemp, Error, TEXT("스킬북 차감 실패!"));
+		return false;
+	}
+
 	return true;
 }
 
@@ -202,6 +221,8 @@ FSkillUpgradeInfo ASkillUpgradeDesk::GetSkillUpgradeInfo(EPlayerSkill Skill)
 		UE_LOG(LogTemp, Error, TEXT("GameInstance cast failed!"));
 		return Info;
 	}
+
+	Info.bIsUnlocked = GameInstance->IsSkillUnlocked(Skill);
 
 	// 선택한 스킬의 현재 강화 레벨 조회
 	Info.CurrentLevel = GameInstance->GetSkillUpgradeLevel(Skill);
@@ -221,11 +242,11 @@ FSkillUpgradeInfo ASkillUpgradeDesk::GetSkillUpgradeInfo(EPlayerSkill Skill)
 	// 해당 종류의 스킬북을 현재 몇 권 보유하고 있는지 조회
 	Info.OwnedCount = GameInstance->GetSkillBookCount(BookType);
 
-	// 강화 가능한 레벨이고, 보유 수량이 필요한 수량 이상인지 확인
-	// RequiredCount가 -1 이면 최대 강화 또는 유효하지 않은 레벨이므로 제외
-	if (Info.RequiredCount > 0 && Info.RequiredCount <= Info.OwnedCount)
+	// 해금된 스킬이며, 강화에 필요한 재료가 충분할 때만 허용한다.
+	if (Info.bIsUnlocked
+		&& Info.RequiredCount > 0
+		&& Info.RequiredCount <= Info.OwnedCount)
 	{
-		// 모든 조건을 만족하면 강화 가능 상태로 설정
 		Info.bCanUpgrade = true;
 	}
 
