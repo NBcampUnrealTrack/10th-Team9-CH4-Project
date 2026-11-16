@@ -5,6 +5,7 @@
 #include "Monster/AI/MonsterAIController.h"
 #include "AIController.h"
 #include "BehaviorTree/BlackboardComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 
 UBTTask_BossBarrage::UBTTask_BossBarrage()
@@ -33,7 +34,8 @@ EBTNodeResult::Type UBTTask_BossBarrage::ExecuteTask(UBehaviorTreeComponent& Own
 	ShotIndex = 0;
 
 	FaceTarget();
-	// TODO: 시전 몽타주 (PlayCastMontage)
+
+	Boss->PlayCurrentPatternMontage();  // 테이블에 지정된 시전 동작 (없으면 무시)
 
 	return EBTNodeResult::InProgress;
 }
@@ -102,8 +104,11 @@ void UBTTask_BossBarrage::FireGunShot()
 
 	FaceTarget();  // 매 발 다시 조준 → 플레이어가 움직여도 따라옴.
 
-	const FVector Forward = Boss->GetActorForwardVector();
-	const FVector Muzzle = Boss->GetActorLocation() + Forward * MuzzleForwardOffset;
+	const FVector Forward = Boss->GetActorForwardVector();   // ← 이 줄 복구
+
+	// 총구: 보스 몸 바깥(캡슐 반지름) + 오프셋, 높이는 고정
+	const float BodyRadius = Boss->GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const FVector Muzzle = GetFireOrigin() + Forward * (BodyRadius + MuzzleForwardOffset);
 
 	// 조준 방향에 ±GunSpread도 랜덤 흩뿌림.
 	const FVector Dir = Forward.RotateAngleAxis(FMath::FRandRange(-GunSpread, GunSpread), FVector::UpVector);
@@ -119,7 +124,7 @@ void UBTTask_BossBarrage::FireRing(int32 RingIndex)
 	const float Step = 360.f / RingBullets;
 	// 홀수 번째 원은 반 칸(Step/2) 돌려서 쏜다 → 앞 원의 틈 자리에 탄이 옴.
 	const float BaseYaw = Boss->GetActorRotation().Yaw + ((RingIndex % 2) ? Step * 0.5f : 0.f);
-	const FVector Origin = Boss->GetActorLocation();
+	const FVector Origin = GetFireOrigin();
 	const float Damage = Boss->GetStats().AttackDamage * RingDamageMultiplier;
 
 	for (int32 i = 0; i < RingBullets; ++i)
@@ -164,4 +169,16 @@ AActor* UBTTask_BossBarrage::GetTarget() const
 {
 	const UBlackboardComponent* BB = CachedBB.Get();
 	return BB ? Cast<AActor>(BB->GetValueAsObject(AMonsterAIController::Key_TargetActor)) : nullptr;
+}
+
+FVector UBTTask_BossBarrage::GetFireOrigin() const
+{
+	const ABossBase* Boss = CachedBoss.Get();
+	if (!Boss) return FVector::ZeroVector;
+
+	// 캡슐 바닥(발밑) + 고정 높이 → 보스가 커져도 탄은 항상 같은 높이로 날아간다
+	const float HalfHeight = Boss->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	FVector Origin = Boss->GetActorLocation();
+	Origin.Z += -HalfHeight + ProjectileHeight;
+	return Origin;
 }

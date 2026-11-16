@@ -61,7 +61,8 @@ EBTNodeResult::Type UBTTask_BossSafeZone::ExecuteTask(UBehaviorTreeComponent& Ow
 		}
 	}
 
-	// TODO: 시전 몽타주 (PlayCastMontage)
+	Boss->PlayCurrentPatternMontage();  // 테이블에 지정된 시전 동작 (없으면 무시)
+
 	UE_LOG(LogTemp, Log, TEXT("[Boss] SafeZone 시작 (안전지대 %d개)"), SafeSpots.Num());
 	return EBTNodeResult::InProgress;
 }

@@ -8,6 +8,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Monster/Boss/BossArena.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "EngineUtils.h"                     // TActorIterator
 
 ABossBase::ABossBase()
@@ -126,6 +127,12 @@ void ABossBase::SetPhase(EBossPhase NewPhase)
 {
 	Phase = NewPhase;
 
+	// 페이즈별 이동 속도
+	if (NewPhase == EBossPhase::Phase2)
+	{
+		GetCharacterMovement()->MaxWalkSpeed = Phase2MoveSpeed;
+	}
+
 	// BT가 볼 수 있게 BB에 기록 (BB에 BossPhase 키가 없으면 그냥 무시됨)
 	if (AAIController* AIC = Cast<AAIController>(GetController()))
 	{
@@ -161,13 +168,19 @@ float ABossBase::PlayCastMontage(UAnimMontage* BodyMontage, UAnimMontage* Weapon
 
 	// 낫: ABP_Scythe의 DefaultSlot에서 같은 프레임에 같은 속도로 재생
 	// → 손을 펼치는 구간에서 낫은 자기 애니메이션대로 공중에 떠 있음.
-	if (WeaponMontage)
+	// (WeaponMontage가 비어 있으면 = 지팡이 패턴 등 → 낫은 손을 그대로 따라감)
+	if (WeaponMontage && ScytheMesh) 
 	{
 		if (UAnimInstance* WeaponAnim = ScytheMesh->GetAnimInstance())
 		{
 			WeaponAnim->Montage_Play(WeaponMontage, PlayRate);
 		}
 	}
+
+	UE_LOG(LogTemp, Log, TEXT("[Boss] 몽타주 재생: %s / %s (%.2f초)"),
+		BodyMontage ? *BodyMontage->GetName() : TEXT("없음"),
+		WeaponMontage ? *WeaponMontage->GetName() : TEXT("없음"),
+		Duration);
 
 	return Duration;
 }
@@ -281,9 +294,27 @@ EBossPattern ABossBase::SelectNextPattern()
 	const FBossPatternEntry& Picked = PatternTable[Chosen];
 	PatternReadyTime[Chosen] = Now + Picked.Cooldown;
 	LastPattern = Picked.Pattern;
+	CurrentEntryIndex = Chosen;
 
 	UE_LOG(LogTemp, Log, TEXT("[Boss] 패턴 선택: %s (Phase: %s, 후보 %d개)"),
 		*UEnum::GetValueAsString(Picked.Pattern), *UEnum::GetValueAsString(Phase), Candidates.Num());
 
 	return Picked.Pattern;
+}
+
+float ABossBase::PlayCurrentPatternMontage()
+{
+	if (!PatternTable.IsValidIndex(CurrentEntryIndex))
+	{
+		return 0.f;
+	}
+
+	const FBossPatternEntry& Entry = PatternTable[CurrentEntryIndex];
+	if (!Entry.BodyMontage)
+	{
+		return 0.f;  // 몽타주 미지정 → 동작 없이 진행
+	}
+
+	// 몸 + 낫(있으면) 동시에, 같은 속도로
+	return PlayCastMontage(Entry.BodyMontage, Entry.WeaponMontage, Entry.MontagePlayRate);
 }
