@@ -80,12 +80,14 @@ void UDamageAuraComponent::ApplyAuraDamage()
 	if (!World || !Owner) return;
 
 	const FVector Center = GetComponentLocation();
+	// 보스 크기(Scale)를 키우면 데칼은 같이 커지므로, 판정 반지름도 같이 키운다
+	const float ScaledRadius = Radius * GetComponentScale().X;
 
 	// 세로로 긴 캡슐로 넓게 찾고, 최종은 2D 거리로 판정 (텔레그래프와 같은 방식)
 	TArray<FOverlapResult> Overlaps;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DamageAura), false, Owner);
 	World->OverlapMultiByObjectType(Overlaps, Center, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
-		FCollisionShape::MakeCapsule(Radius, FMath::Max(Radius, 300.f)), Params);
+		FCollisionShape::MakeCapsule(ScaledRadius, FMath::Max(Radius, 300.f)), Params);
 
 	TSet<AActor*> HitActors;
 	for (const FOverlapResult& Result : Overlaps)
@@ -99,7 +101,7 @@ void UDamageAuraComponent::ApplyAuraDamage()
 		}
 
 		// 바닥에 그려진 원과 정확히 맞추기 위해 2D 거리로 최종 판정
-		if (FVector::Dist2D(Center, Target->GetActorLocation()) > Radius)
+		if (FVector::Dist2D(Center, Target->GetActorLocation()) > ScaledRadius)
 		{
 			continue;
 		}
@@ -111,7 +113,7 @@ void UDamageAuraComponent::ApplyAuraDamage()
 #if ENABLE_DRAW_DEBUG
 	if (bDrawDebug)
 	{
-		DrawDebugCircle(World, Center, Radius, 48, HitActors.Num() > 0 ? FColor::Red : FColor::Purple,
+		DrawDebugCircle(World, Center, ScaledRadius, 48, HitActors.Num() > 0 ? FColor::Red : FColor::Purple,
 			false, TickInterval, 0, 2.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
 	}
 #endif
