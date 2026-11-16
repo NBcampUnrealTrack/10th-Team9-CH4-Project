@@ -14,6 +14,7 @@
 #include "Engine/LocalPlayer.h"
 #include "TheLastPage.h"
 #include "Character/DashComponent.h"
+#include "Interaction/InteractionComponent.h"
 
 
 ATheLastPagePlayerController::ATheLastPagePlayerController()
@@ -180,6 +181,19 @@ void ATheLastPagePlayerController::HandleDash()
 		return;
 	}
 
+	// 캐릭터의 상호작용 컴포넌트 찾기
+	UInteractionComponent* InteractionComponent =
+		ControlledPawn->FindComponentByClass<UInteractionComponent>();
+
+	// 대화 중이라면 Space 키로 다음 대사 진행
+	if (IsValid(InteractionComponent) &&
+		InteractionComponent->IsDialogueActive())
+	{
+		InteractionComponent->AdvanceDialogue();
+		return;
+	}
+
+	// 대화 중이 아니라면 기존 대시 실행
 	UDashComponent* DashComponent =
 		ControlledPawn->FindComponentByClass<UDashComponent>();
 
