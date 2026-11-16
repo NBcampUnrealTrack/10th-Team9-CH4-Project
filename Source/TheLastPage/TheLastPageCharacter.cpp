@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "TheLastPageGameInstance.h"
 
 ATheLastPageCharacter::ATheLastPageCharacter()
 {
@@ -246,7 +247,7 @@ bool ATheLastPageCharacter::TryBasicAttack(FVector AimLocation)
         UEngineTypes::ConvertToTraceType(ECC_Visibility),
         false,
         ActorsToIgnore,
-        EDrawDebugTrace::ForDuration,
+        EDrawDebugTrace::None,
         Hit,
         true,
         FLinearColor::Red,
@@ -277,6 +278,14 @@ bool ATheLastPageCharacter::TryUseSkill(
 {
     const int32 SkillIndex = static_cast<int32>(Skill);
     if (SkillIndex < 0 || SkillIndex >= UE_ARRAY_COUNT(SkillDefaults))
+    {
+        return false;
+    }
+
+    const UTheLastPageGameInstance* GameInstance =
+        Cast<UTheLastPageGameInstance>(GetGameInstance());
+
+    if (!GameInstance || !GameInstance->IsSkillUnlocked(Skill))
     {
         return false;
     }
