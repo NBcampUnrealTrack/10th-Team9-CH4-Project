@@ -31,6 +31,12 @@ public:
 	static const FName Key_BossPhase;      // Enum    : 보스 현재 페이즈 (보스 전용)
 	static const FName Key_BossPattern;    // Enum(EBossPattern) : 이번에 쓸 패턴 (보스 전용)
 
+	// 풀에서 다시 꺼낼 때: BT를 처음부터 다시 실행하고 BB 값을 초기화
+	void RestartAI();
+
+	// 풀로 돌아갈 때 / 풀 몬스터가 죽을 때: BT와 이동만 멈춤 (컨트롤러는 삭제하지 않음)
+	void StopAI();
+
 protected:
 	/*
 	 * 몬스터에 빙의할 때 1회 호출.

@@ -1,6 +1,6 @@
 ﻿#include "Monster/MonsterBase.h"
 #include "Monster/AI/MonsterAIController.h"            // 기본 AI Controller 지정
-
+#include "Monster/Common/MonsterFXLibrary.h"
 #include "Components/CapsuleComponent.h"               // 이동용 캡슐 콜리전 (사망 시 끄기)
 #include "Components/SphereComponent.h"                // 커서 타겟팅용 구체 콜리전 
 #include "GameFramework/CharacterMovementComponent.h"  // 이동 속도, 회전, RVO 회피
@@ -68,6 +68,10 @@ void AMonsterBase::PostInitializeComponents()
 	LoadStats();
 
 	Super::PostInitializeComponents();
+
+	// 풀링: 원래 충돌 설정 기억 (재활용할 때 복원)
+	DefaultCapsuleCollision = GetCapsuleComponent()->GetCollisionEnabled();
+	DefaultTargetingCollision = TargetingCollision->GetCollisionEnabled();
 }
 
 void AMonsterBase::LoadStats()
@@ -114,6 +118,12 @@ float AMonsterBase::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 
 void AMonsterBase::OnHit(float Damage, AActor* DamageCauser)
 {
+	UMonsterFXLibrary::PlayFXAtLocation(this, HitEffect, HitSound, GetActorLocation(), GetActorRotation());
+
+	// 때린 쪽이 플레이어면 그 화면을 살짝 흔듦 (DamageCauser = 플레이어 캐릭터 or 플레이어가 쏜 발사체)
+	AActor* Attacker = (DamageCauser && DamageCauser->GetInstigator()) ? DamageCauser->GetInstigator() : DamageCauser;
+	UMonsterFXLibrary::ShakeIfPlayer(Attacker, HitByPlayerCameraShake);
+
 	// 피격 번쩍임 (탑뷰에서 "맞았다"를 가장 확실하게 보여주는 연출)
 	PlayHitFlash();
 
@@ -143,8 +153,19 @@ void AMonsterBase::Die(AActor* Killer)
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	TargetingCollision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// AI Controller와의 연결을 끊는다. → BT가 멈춰서 죽은 몬스터가 공격하는 일이 없음.
-	DetachFromControllerPendingDestroy();
+	// 풀 몬스터: 컨트롤러는 재사용하니까 삭제하지 않고 AI만 멈춤.
+	// 일반 몬스터(레벨 배치, 보스): 기존처럼 컨트롤러 분리
+	if (bPooled)
+	{
+		if (AMonsterAIController* AIC = Cast<AMonsterAIController>(GetController()))
+		{
+			AIC->StopAI();
+		}
+	}
+	else
+	{
+		DetachFromControllerPendingDestroy();
+	}
 
 	// 사망 몽타주 재생
 	if (DeathMontage)
@@ -152,12 +173,21 @@ void AMonsterBase::Die(AActor* Killer)
 		PlayAnimMontage(DeathMontage);
 	}
 
+	UMonsterFXLibrary::PlayFXAtLocation(this, DeathEffect, DeathSound, GetActorLocation(), GetActorRotation());
+
 	// 드랍 → 알림 순서: 구독자(스테이지 클리어 판정 등)가 알림을 받는 시점에 드랍은 이미 끝나 있게.
 	SpawnDrops();
 	OnMonsterDied.Broadcast(this);
 
-	// DeathDestroyDelay초 뒤 자동으로 Destroy됨. (사망 몽타주가 끝까지 보이도록 여유를 둠)
-	SetLifeSpan(DeathDestroyDelay);
+	// 사망 연출(DeathDestroyDelay초)이 끝나면: 풀 몬스터는 반납, 일반 몬스터는 삭제
+	if (bPooled)
+	{
+		GetWorldTimerManager().SetTimer(ReturnToPoolTimer, this, &AMonsterBase::ReturnToPool, DeathDestroyDelay, false);
+	}
+	else
+	{
+		SetLifeSpan(DeathDestroyDelay);
+	}
 }
 
 
@@ -198,4 +228,80 @@ void AMonsterBase::ClearHitFlash()
 {
 	// 오버레이 제거 → 원래 모습으로
 	GetMesh()->SetOverlayMaterial(nullptr);
+}
+
+void AMonsterBase::ReturnToPool()
+{
+	DeactivateToPool();
+	OnReturnedToPool.Broadcast(this);  // 풀 관리자에게 "빈자리 생김"
+}
+
+void AMonsterBase::DeactivateToPool()
+{
+	bInPool = true;
+
+	// 남아 있는 타이머/연출 정리
+	GetWorldTimerManager().ClearTimer(ReturnToPoolTimer);
+	ClearHitFlash();
+	if (UAnimInstance* Anim = GetMesh()->GetAnimInstance())
+	{
+		Anim->StopAllMontages(0.f);
+	}
+
+	// AI 정지 (컨트롤러는 유지)
+	if (AMonsterAIController* AIC = Cast<AMonsterAIController>(GetController()))
+	{
+		AIC->StopAI();
+	}
+
+	// 숨기기 + 충돌/이동/애니메이션 정지 → 대기 중에는 아무 비용이 들지 않게
+	SetActorHiddenInGame(true);
+	SetActorEnableCollision(false);
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+	GetCharacterMovement()->SetComponentTickEnabled(false);
+	GetMesh()->SetComponentTickEnabled(false);
+}
+
+void AMonsterBase::ActivateFromPool(const FVector& Location, const FRotator& Rotation)
+{
+	bInPool = false;
+
+	// [초기화 체크리스트] ↓ 하나라도 빠지면 "죽은 채로 나오는" 버그
+
+	// 1. 위치 (텔레포트)
+	SetActorLocationAndRotation(Location, Rotation, false, nullptr, ETeleportType::TeleportPhysics);
+
+	// 2. 생존 상태: 사망 해제, HP 최대, 데미지 받기 ON
+	bIsDead = false;
+	CurrentHP = Stats.MaxHP;
+	SetCanBeDamaged(true);
+	BroadcastHealth();
+
+	// 3. 연출 정리: 번쩍임, 몽타주(사망 몽타주가 남아 있을 수 있음)
+	ClearHitFlash();
+	if (UAnimInstance* Anim = GetMesh()->GetAnimInstance())
+	{
+		Anim->StopAllMontages(0.f);
+	}
+
+	// 4. 충돌 복원 (Die에서 꺼둔 것)
+	SetActorEnableCollision(true);
+	GetCapsuleComponent()->SetCollisionEnabled(DefaultCapsuleCollision);
+	TargetingCollision->SetCollisionEnabled(DefaultTargetingCollision);
+
+	// 5. 이동/애니메이션 다시 켜기
+	GetMesh()->SetComponentTickEnabled(true);
+	GetCharacterMovement()->SetComponentTickEnabled(true);
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	GetCharacterMovement()->MaxWalkSpeed = Stats.MoveSpeed;
+
+	// 6. 보이기
+	SetActorHiddenInGame(false);
+
+	// 7. AI 다시 시작 (BT 처음부터 + BB 초기화)
+	if (AMonsterAIController* AIC = Cast<AMonsterAIController>(GetController()))
+	{
+		AIC->RestartAI();
+	}
 }

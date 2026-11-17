@@ -1,6 +1,7 @@
 ﻿#include "Monster/Pattern/TelegraphActor.h"
 
 #include "Monster/MonsterBase.h"
+#include "Monster/Common/MonsterFXLibrary.h"
 #include "Components/DecalComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/World.h"
@@ -84,6 +85,9 @@ void ATelegraphActor::BeginWarning(float InWarningTime, float InDamage)
 
 	bActive = true;
 	SetActorTickEnabled(true);
+
+	// 경고 시작 사운드
+	UMonsterFXLibrary::PlayFXAtLocation(this, nullptr, WarningSound, GetActorLocation(), GetActorRotation());
 }
 
 void ATelegraphActor::Tick(float DeltaSeconds)
@@ -99,13 +103,18 @@ void ATelegraphActor::Tick(float DeltaSeconds)
 		DecalMID->SetScalarParameterValue(ProgressParamName, Progress);
 	}
 
-	// 예고 끝 → 판정 → 제거
 	if (Elapsed >= WarningTime)
 	{
 		bActive = false;
 		SetActorTickEnabled(false);
-		// 데미지 0 = 표시 전용 (끌어당기기 범위, 안전지대 등)
-		if (Damage > 0.f)  
+
+		// 폭발 연출 (표시 전용 텔레그래프는 BP에서 칸을 비워두면 재생 안 됨)
+		UMonsterFXLibrary::PlayFXAtLocation(this, ExplodeEffect, ExplodeSound,
+			GetActorLocation(), GetActorRotation(), ExplodeEffectScale);
+
+		UMonsterFXLibrary::ShakeAtLocation(this, ExplodeCameraShake, GetActorLocation(), ShakeInnerRadius, ShakeOuterRadius);
+
+		if (Damage > 0.f)
 		{
 			ApplyHit();
 		}

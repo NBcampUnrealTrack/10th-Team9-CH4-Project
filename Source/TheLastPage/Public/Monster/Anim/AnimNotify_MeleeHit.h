@@ -4,6 +4,10 @@
 #include "Animation/AnimNotifies/AnimNotify.h"
 #include "AnimNotify_MeleeHit.generated.h"
 
+class UCameraShakeBase;
+class UFXSystemAsset;
+class USoundBase;
+
 /*
  * 몬스터 근접 공격 판정 AnimNotify.
  * 공격 몽타주에서 "무기가 휘둘러지는 프레임"에 찍어두면, 그 순간 몬스터 앞쪽 구체 범위 안의
@@ -39,4 +43,13 @@ protected:
 
 	// 판정 범위를 디버그 구체로 그릴지. (맞으면 빨강, 빗나가면 초록) 밸런싱 끝나면 끄기.
 	UPROPERTY(EditAnywhere, Category = "MeleeHit") bool bDrawDebug = true;
+
+	// ---- 명중 연출 (비워두면 재생 안 함) ----
+	// 맞은 플레이어 화면 흔들림
+	UPROPERTY(EditAnywhere, Category = "MeleeHit|FX") TSubclassOf<UCameraShakeBase> HitCameraShake;
+	UPROPERTY(EditAnywhere, Category = "MeleeHit|FX", meta = (ClampMin = "0")) float ShakeScale = 1.f;
+
+	// 맞은 위치 이펙트 / 사운드
+	UPROPERTY(EditAnywhere, Category = "MeleeHit|FX") TObjectPtr<UFXSystemAsset> HitEffect;
+	UPROPERTY(EditAnywhere, Category = "MeleeHit|FX") TObjectPtr<USoundBase> HitSound;
 };

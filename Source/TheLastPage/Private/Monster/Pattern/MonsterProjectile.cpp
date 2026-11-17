@@ -1,6 +1,7 @@
 ﻿#include "Monster/Pattern/MonsterProjectile.h"
 
 #include "Monster/MonsterBase.h"
+#include "Monster/Common/MonsterFXLibrary.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
@@ -61,6 +62,9 @@ void AMonsterProjectile::Fire(const FVector& Direction, float Speed, float InDam
 	SetActorRotation(Dir.Rotation());
 	Movement->Velocity = Dir * Speed;
 	Movement->Activate(true);
+
+	// 사운드도 20개가 나오기 때문에 너무 시끄러우면 FireSound를 비우고, 몽타주 노티파이로 한 번만 재생.
+	UMonsterFXLibrary::PlayFXAtLocation(this, nullptr, FireSound, GetActorLocation(), GetActorRotation());
 }
 
 void AMonsterProjectile::OnOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
@@ -76,6 +80,8 @@ void AMonsterProjectile::OnOverlap(UPrimitiveComponent* OverlappedComp, AActor* 
 	AActor* Causer = GetInstigator() ? Cast<AActor>(GetInstigator()) : this;
 	UGameplayStatics::ApplyDamage(OtherActor, Damage, GetInstigatorController(), Causer, UDamageType::StaticClass());
 
+	UMonsterFXLibrary::ShakeIfPlayer(OtherActor, HitCameraShake);
+
 	// TODO: 피격 이펙트 / 사운드
 	Destroy();
 }
@@ -84,5 +90,11 @@ void AMonsterProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor,
 	FVector NormalImpulse, const FHitResult& Hit)
 {
 	// 벽/기둥에 막힘
+	Destroy();
+}
+
+void AMonsterProjectile::HitAndDestroy()
+{
+	UMonsterFXLibrary::PlayFXAtLocation(this, HitEffect, HitSound, GetActorLocation(), GetActorRotation());
 	Destroy();
 }

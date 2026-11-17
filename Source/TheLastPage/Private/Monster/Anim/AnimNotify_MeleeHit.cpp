@@ -1,6 +1,7 @@
 ﻿#include "Monster/Anim/AnimNotify_MeleeHit.h"
 
 #include "Monster/MonsterBase.h"
+#include "Monster/Common/MonsterFXLibrary.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
@@ -53,6 +54,10 @@ void UAnimNotify_MeleeHit::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenc
 
 		// 언리얼 기본 데미지 시스템으로 전달 → 플레이어 쪽 TakeDamage가 받음.
 		UGameplayStatics::ApplyDamage(HitActor, Damage, Monster->GetController(), Monster, UDamageType::StaticClass());
+
+		// 명중 연출: 맞은 대상 위치에 이펙트/사운드 + 플레이어면 화면 흔들림
+		UMonsterFXLibrary::PlayFXAtLocation(Monster, HitEffect, HitSound, HitActor->GetActorLocation(), FRotator::ZeroRotator);
+		UMonsterFXLibrary::ShakeIfPlayer(HitActor, HitCameraShake, ShakeScale);
 	}
 
 #if ENABLE_DRAW_DEBUG

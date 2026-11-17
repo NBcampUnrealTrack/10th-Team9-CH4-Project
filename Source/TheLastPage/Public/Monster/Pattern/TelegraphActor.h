@@ -7,6 +7,8 @@
 class UDecalComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UFXSystemAsset;
+class USoundBase;
 
 // 텔레그래프 모양
 UENUM(BlueprintType)
@@ -87,6 +89,33 @@ protected:
 	// 판정 순간에 범위를 디버그 원으로 그릴지 (맞으면 빨강, 빗나가면 초록)
 	UPROPERTY(EditDefaultsOnly, Category = "Telegraph")
 	bool bDrawDebug = true;
+
+	// ---- 연출 (비워두면 재생 안 함) ----
+	// 경고가 시작될 때 사운드
+	UPROPERTY(EditAnywhere, Category = "Telegraph|FX")
+	TObjectPtr<USoundBase> WarningSound;
+
+	// 터질 때 이펙트 (Niagara 또는 파티클)
+	UPROPERTY(EditAnywhere, Category = "Telegraph|FX")
+	TObjectPtr<UFXSystemAsset> ExplodeEffect;
+
+	// 터질 때 사운드
+	UPROPERTY(EditAnywhere, Category = "Telegraph|FX")
+	TObjectPtr<USoundBase> ExplodeSound;
+
+	// 폭발 이펙트 크기 배율 (원이 크면 키우기)
+	UPROPERTY(EditAnywhere, Category = "Telegraph|FX", meta = (ClampMin = "0.01"))
+	float ExplodeEffectScale = 1.f;
+
+	// 폭발 흔들림: 중심에서 Inner 안은 최대, Outer 밖은 0
+	UPROPERTY(EditAnywhere, Category = "Telegraph|FX")
+	TSubclassOf<UCameraShakeBase> ExplodeCameraShake;
+
+	UPROPERTY(EditAnywhere, Category = "Telegraph|FX", meta = (ClampMin = "0"))
+	float ShakeInnerRadius = 500.f;
+
+	UPROPERTY(EditAnywhere, Category = "Telegraph|FX", meta = (ClampMin = "0"))
+	float ShakeOuterRadius = 2000.f;
 
 	// 부채꼴 머티리얼의 반각 파라미터 이름 (M_Telegraph_Sector의 Scalar Parameter)
 	UPROPERTY(EditDefaultsOnly, Category = "Telegraph")
