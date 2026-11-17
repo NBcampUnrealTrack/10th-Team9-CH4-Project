@@ -3,6 +3,8 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/BoxComponent.h"
 #include "NiagaraComponent.h"
+#include "Engine/TargetPoint.h"
+#include "Engine/World.h"
 
 ACorruptionObject::ACorruptionObject()
 {
@@ -33,6 +35,41 @@ ACorruptionObject::ACorruptionObject()
 
 	NiagaraComp = CreateDefaultSubobject<UNiagaraComponent>(TEXT("Effect"));
 	NiagaraComp->SetupAttachment(SceneComp);
+}
+
+void ACorruptionObject::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+
+	// 에디터에서는 배치를 바꾸지 않고, 후보가 지정된 레벨의 게임 실행에서만 적용한다.
+	if (!GetWorld()->IsGameWorld() || !HasAuthority() || SpawnPoints.IsEmpty())
+	{
+		return;
+	}
+
+	TArray<ATargetPoint*> ValidSpawnPoints;
+	for (ATargetPoint* SpawnPoint : SpawnPoints)
+	{
+		if (IsValid(SpawnPoint) && SpawnPoint->GetWorld() == GetWorld())
+		{
+			ValidSpawnPoints.AddUnique(SpawnPoint);
+		}
+	}
+
+	if (ValidSpawnPoints.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: 유효한 오염체 스폰 지점이 없어 기존 위치를 유지합니다."), *GetName());
+		return;
+	}
+
+	const int32 SelectedIndex = FMath::RandRange(0, ValidSpawnPoints.Num() - 1);
+	const ATargetPoint* SelectedPoint = ValidSpawnPoints[SelectedIndex];
+	// 레벨에서 설정한 오염체 크기는 유지하고 위치와 방향만 후보 지점에 맞춘다.
+	if (SetActorLocationAndRotation(SelectedPoint->GetActorLocation(), SelectedPoint->GetActorRotation(),
+		false, nullptr, ETeleportType::TeleportPhysics))
+	{
+		UE_LOG(LogTemp, Log, TEXT("%s: 오염체 스폰 지점 선택 %s"), *GetName(), *SelectedPoint->GetName());
+	}
 }
 
 // 오염체가 데미지를 받았을 때 호출되는 함수
