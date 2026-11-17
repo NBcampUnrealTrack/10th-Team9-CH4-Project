@@ -1,4 +1,4 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+ï»¿// Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "TheLastPagePlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -72,7 +72,7 @@ void ATheLastPagePlayerController::SetupInputComponent()
 				UE_LOG(
 					LogTheLastPage,
 					Warning,
-					TEXT("'%s' ´ë½Ã ÀÔ·Â ¾×¼ÇÀÌ ÁöÁ¤µÇÁö ¾Ê¾Ò½À´Ï´Ù."),
+					TEXT("'%s' ëŒ€ì‹œ ì…ë ¥ ì•¡ì…˜ì´ ì§€ì •ë˜ì§€ ì•Šì•˜ìŠµë‹ˆë‹¤."),
 					*GetNameSafe(this)
 				);
 			}
@@ -115,7 +115,7 @@ void ATheLastPagePlayerController::OnSetDestinationTriggered()
 		CachedDestination = Hit.Location;
 	}
 	
-	// ´ë½Ã ÁßÀÌ ¾Æ´Ò ¶§¸¸ ÀÏ¹İ ÀÌµ¿ ÀÔ·Â Àû¿ë
+	// ëŒ€ì‹œ ì¤‘ì´ ì•„ë‹ ë•Œë§Œ ì¼ë°˜ ì´ë™ ì…ë ¥ ì ìš©
 	if (!IsCharacterDashing())
 	{
 		APawn* ControlledPawn = GetPawn();
@@ -131,7 +131,7 @@ void ATheLastPagePlayerController::OnSetDestinationTriggered()
 
 void ATheLastPagePlayerController::OnSetDestinationReleased()
 {
-	// ´ë½Ã Áß¿¡´Â Å¬¸¯ ¸ñÀûÁö·Î ÀÚµ¿ ÀÌµ¿ÇÏ°Å³ª ÀÌµ¿ Ç¥½Ã¸¦ »ı¼ºÇÏÁö ¾ÊÀ½
+	// ëŒ€ì‹œ ì¤‘ì—ëŠ” í´ë¦­ ëª©ì ì§€ë¡œ ìë™ ì´ë™í•˜ê±°ë‚˜ ì´ë™ í‘œì‹œë¥¼ ìƒì„±í•˜ì§€ ì•ŠìŒ
 	if (!IsCharacterDashing())
 	{
 		if (FollowTime <= ShortPressThreshold)
@@ -155,7 +155,7 @@ void ATheLastPagePlayerController::OnSetDestinationReleased()
 		}
 	}
 
-	// ´ÙÀ½ ÀÔ·ÂÀ» À§ÇØ ´ë½Ã ¿©ºÎ¿Í °ü°è¾øÀÌ ÃÊ±âÈ­
+	// ë‹¤ìŒ ì…ë ¥ì„ ìœ„í•´ ëŒ€ì‹œ ì—¬ë¶€ì™€ ê´€ê³„ì—†ì´ ì´ˆê¸°í™”
 	FollowTime = 0.f;
 }
 
@@ -172,7 +172,7 @@ void ATheLastPagePlayerController::OnTouchReleased()
 	OnSetDestinationReleased();
 }
 
-// Ä³¸¯ÅÍ¿¡ ÀåÂøµÈ ´ë½Ã ÄÄÆ÷³ÍÆ®·Î Ä¿¼­ ¹æÇâ ´ë½Ã ¿äÃ»
+// ìºë¦­í„°ì— ì¥ì°©ëœ ëŒ€ì‹œ ì»´í¬ë„ŒíŠ¸ë¡œ ì»¤ì„œ ë°©í–¥ ëŒ€ì‹œ ìš”ì²­
 void ATheLastPagePlayerController::HandleDash()
 {
 	APawn* ControlledPawn = GetPawn();
@@ -181,19 +181,18 @@ void ATheLastPagePlayerController::HandleDash()
 		return;
 	}
 
-	// Ä³¸¯ÅÍÀÇ »óÈ£ÀÛ¿ë ÄÄÆ÷³ÍÆ® Ã£±â
+	// ìºë¦­í„°ì˜ ìƒí˜¸ì‘ìš© ì»´í¬ë„ŒíŠ¸ ì°¾ê¸°
 	UInteractionComponent* InteractionComponent =
 		ControlledPawn->FindComponentByClass<UInteractionComponent>();
 
-	// ´ëÈ­ ÁßÀÌ¶ó¸é Space Å°·Î ´ÙÀ½ ´ë»ç ÁøÇà
+	// ëŒ€í™” ì¤‘ì´ë¼ë©´ Space í‚¤ë¡œ ë‹¤ìŒ ëŒ€ì‚¬ ì§„í–‰
 	if (IsValid(InteractionComponent) &&
 		InteractionComponent->IsDialogueActive())
 	{
-		InteractionComponent->AdvanceDialogue();
 		return;
 	}
 
-	// ´ëÈ­ ÁßÀÌ ¾Æ´Ï¶ó¸é ±âÁ¸ ´ë½Ã ½ÇÇà
+	// ëŒ€í™” ì¤‘ì´ ì•„ë‹ˆë¼ë©´ ê¸°ì¡´ ëŒ€ì‹œ ì‹¤í–‰
 	UDashComponent* DashComponent =
 		ControlledPawn->FindComponentByClass<UDashComponent>();
 
@@ -203,7 +202,7 @@ void ATheLastPagePlayerController::HandleDash()
 	}
 }
 
-// ±âÁ¸ ÀÌµ¿ ÄÚµå¿¡¼­ »ç¿ëÇÒ Ä³¸¯ÅÍ ´ë½Ã »óÅÂ ¹İÈ¯
+// ê¸°ì¡´ ì´ë™ ì½”ë“œì—ì„œ ì‚¬ìš©í•  ìºë¦­í„° ëŒ€ì‹œ ìƒíƒœ ë°˜í™˜
 bool ATheLastPagePlayerController::IsCharacterDashing() const
 {
 	const APawn* ControlledPawn = GetPawn();
