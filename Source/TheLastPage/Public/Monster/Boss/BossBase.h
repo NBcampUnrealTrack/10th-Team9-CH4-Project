@@ -53,6 +53,18 @@ struct FBossPatternEntry
 	// 한 번 쓰고 나서 다시 뽑히기까지 기다릴 시간(초)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pattern", meta = (ClampMin = "0"))
 	float Cooldown = 0.f;
+
+	// 이 패턴의 시전 동작 (몸). 비우면 동작 없이 패턴만 실행
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pattern|Animation")
+	TObjectPtr<UAnimMontage> BodyMontage;
+
+	// 낫 몽타주 (2페이즈 _Weapon 짝). 지팡이 패턴이나 낫이 손에 붙어 있는 동작은 비워둠
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pattern|Animation")
+	TObjectPtr<UAnimMontage> WeaponMontage;
+
+	// 재생 속도. 패턴 타이밍에 맞출 때 조절
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pattern|Animation", meta = (ClampMin = "0.1"))
+	float MontagePlayRate = 1.f;
 };
 
 // 페이즈가 바뀔 때 방송. 보스 HP바 UI, 연출 등에서 구독
@@ -117,6 +129,9 @@ public:
 	// 뽑을 게 없으면 None을 반환함. (BT Task에서 호출)
 	EBossPattern SelectNextPattern();
 
+	// 방금 뽑힌 패턴(테이블 줄)의 시전 몽타주를 재생. 패턴 Task 시작 시 호출. 반환: 재생 길이(없으면 0)
+	float PlayCurrentPatternMontage();
+
 	// public: 보스 방 (패턴 Task에서 사용). 없으면 nullptr.
 	ABossArena* GetArena() const { return Arena; }
 
@@ -137,6 +152,10 @@ protected:
 	// 이 비율 이하로 체력이 떨어지면 2페이즈로 (0.5 = 50%)
 	UPROPERTY(EditDefaultsOnly, Category = "Boss|Phase", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float Phase2HPRatio = 0.5f;
+
+	// 2페이즈(부유) 이동 속도(cm/s). 1페이즈는 스탯의 MoveSpeed를 쓴다.
+	UPROPERTY(EditDefaultsOnly, Category = "Boss|Phase", meta = (ClampMin = "0"))
+	float Phase2MoveSpeed = 200.f;
 
 	// 현재 페이즈
 	UPROPERTY(VisibleInstanceOnly, Category = "Boss|Phase")
@@ -164,5 +183,8 @@ private:
 
 	// 직전에 쓴 패턴 (연속 방지용)
 	EBossPattern LastPattern = EBossPattern::None;
+
+	// 마지막으로 뽑힌 PatternTable 인덱스 (몽타주 재생용)
+	int32 CurrentEntryIndex = INDEX_NONE;
 };
 

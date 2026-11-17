@@ -70,7 +70,8 @@ EBTNodeResult::Type UBTTask_BossPull::ExecuteTask(UBehaviorTreeComponent& OwnerC
 		Field = Spawned;
 	}
 
-	// TODO: 시전 몽타주 (PlayCastMontage)
+	Boss->PlayCurrentPatternMontage();  // 테이블에 지정된 시전 동작 (없으면 무시)
+
 	UE_LOG(LogTemp, Log, TEXT("[Boss] Pull 시작 (방향 Yaw %.0f)"), PullRot.Yaw);
 	return EBTNodeResult::InProgress;
 }
@@ -99,16 +100,18 @@ void UBTTask_BossPull::TickTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMe
 			FVector ToBoss = Boss->GetActorLocation() - Target->GetActorLocation();
 			ToBoss.Z = 0.f;
 			const float Dist = ToBoss.Size();
+			// 보스 몸(캡슐) 바깥에서 멈추게: 보스가 커져도 몸에 박히지 않음
+			const float StopDist = MinDistance + Boss->GetCapsuleComponent()->GetScaledCapsuleRadius();
 
 			// 부채꼴 안에 있을 때만 당김. (옆으로 빠지면 탈출)
-			if (Field.IsValid() && Field->IsInside(Target) && Dist > MinDistance)
+			if (Field.IsValid() && Field->IsInside(Target) && Dist > StopDist)
 			{
 				// 당기기 진행도(0→1)에 따라 속도가 점점 세짐
 				const float Alpha = FMath::Clamp((Elapsed - WindUp) / PullDuration, 0.f, 1.f);
 				// 제곱 → 뒤로 갈수록 확
 				const float CurrentSpeed = FMath::Lerp(PullSpeed, PullSpeedEnd, Alpha * Alpha);  
 				// 이번 프레임 이동량. 남은 거리보다 많이 당기지 않게 제한
-				const float Step = FMath::Min(CurrentSpeed * DeltaSeconds, Dist - MinDistance);
+				const float Step = FMath::Min(CurrentSpeed * DeltaSeconds, Dist - StopDist);
 
 				// Sweep = true → 벽/기둥을 뚫고 끌려오지 않음
 				Target->AddActorWorldOffset(ToBoss.GetSafeNormal() * Step, true);

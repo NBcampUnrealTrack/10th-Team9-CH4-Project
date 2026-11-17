@@ -8,6 +8,7 @@ class UCapsuleComponent;
 class UNiagaraComponent;
 class ACorruptionObject;
 class UBoxComponent;
+class ATargetPoint;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCorruptionDestroyed, ACorruptionObject*, DestroyedCorruption);
 
@@ -42,7 +43,14 @@ public:
 	void OnDestroyEffect();
 
 protected:
+	// 클리어 목표 등록과 BP BeginPlay보다 먼저 이번 입장의 배치 위치를 선택한다.
+	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
+
+private:
+	// 비어 있으면 기존 고정 배치를 유지한다. 레벨 인스턴스에서 방별 후보를 지정한다.
+	UPROPERTY(EditInstanceOnly, Category = "Spawn")
+	TArray<TObjectPtr<ATargetPoint>> SpawnPoints;
 
 protected:
 	// 오염체 현재 체력

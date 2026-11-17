@@ -34,7 +34,8 @@ EBTNodeResult::Type UBTTask_BossStripes::ExecuteTask(UBehaviorTreeComponent& Own
 	const float ExtraYaw = FMath::RandBool() ? 0.f : 90.f;
 	BandRotation = Boss->GetArena()->GetArenaRotation() + FRotator(0.f, ExtraYaw, 0.f);
 
-	// TODO: 시전 몽타주가 준비되면 여기서 Boss->PlayCastMontage(...)
+	// TODO: 시전 몽타주가 준비되면 여기서 Boss->PlayCastMontage(...)   ← 이 줄을
+	Boss->PlayCurrentPatternMontage();  // 테이블에 지정된 시전 동작 (없으면 무시)   ← 이걸로
 
 	// 첫 웨이브는 바로
 	SpawnWave(0);

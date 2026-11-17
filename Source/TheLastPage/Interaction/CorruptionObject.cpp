@@ -1,7 +1,10 @@
 ﻿#include "Interaction/CorruptionObject.h"
+#include "Monster/MonsterBase.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/BoxComponent.h"
 #include "NiagaraComponent.h"
+#include "Engine/TargetPoint.h"
+#include "Engine/World.h"
 
 ACorruptionObject::ACorruptionObject()
 {
@@ -34,6 +37,41 @@ ACorruptionObject::ACorruptionObject()
 	NiagaraComp->SetupAttachment(SceneComp);
 }
 
+void ACorruptionObject::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+
+	// 에디터에서는 배치를 바꾸지 않고, 후보가 지정된 레벨의 게임 실행에서만 적용한다.
+	if (!GetWorld()->IsGameWorld() || !HasAuthority() || SpawnPoints.IsEmpty())
+	{
+		return;
+	}
+
+	TArray<ATargetPoint*> ValidSpawnPoints;
+	for (ATargetPoint* SpawnPoint : SpawnPoints)
+	{
+		if (IsValid(SpawnPoint) && SpawnPoint->GetWorld() == GetWorld())
+		{
+			ValidSpawnPoints.AddUnique(SpawnPoint);
+		}
+	}
+
+	if (ValidSpawnPoints.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: 유효한 오염체 스폰 지점이 없어 기존 위치를 유지합니다."), *GetName());
+		return;
+	}
+
+	const int32 SelectedIndex = FMath::RandRange(0, ValidSpawnPoints.Num() - 1);
+	const ATargetPoint* SelectedPoint = ValidSpawnPoints[SelectedIndex];
+	// 레벨에서 설정한 오염체 크기는 유지하고 위치와 방향만 후보 지점에 맞춘다.
+	if (SetActorLocationAndRotation(SelectedPoint->GetActorLocation(), SelectedPoint->GetActorRotation(),
+		false, nullptr, ETeleportType::TeleportPhysics))
+	{
+		UE_LOG(LogTemp, Log, TEXT("%s: 오염체 스폰 지점 선택 %s"), *GetName(), *SelectedPoint->GetName());
+	}
+}
+
 // 오염체가 데미지를 받았을 때 호출되는 함수
 // BeginPlay에서 OnTakeAnyDamage 델리게이트에 등록된다.
 //
@@ -52,6 +90,14 @@ void ACorruptionObject::HandleDamage(AActor* DamagedActor, float Damage, const U
 		return;
 	}
 
+	// 몬스터가 발생시킨 데미지인지 확인
+	// Cast 성공 = AMonsterBase 또는 이를 상속한 몬스터
+	// 몬스터 공격이라면 오염체의 HP를 감소시키지 않고 종료
+	if (Cast<AMonsterBase>(DamageCauser))
+	{
+		return;
+	}
+
 	CorruptionHp -= Damage;
 
 	CorruptionHp = FMath::Max(0.f, CorruptionHp);
@@ -59,6 +105,7 @@ void ACorruptionObject::HandleDamage(AActor* DamagedActor, float Damage, const U
 
 	if (CorruptionHp > 0)
 	{
+		// 살이 있다면 피격 연출 실행
 		OnHitFlash();
 	}
 	//HP가 모두 소진되면 파괴 처리 함수 호출
