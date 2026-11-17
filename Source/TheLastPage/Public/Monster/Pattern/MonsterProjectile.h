@@ -7,6 +7,8 @@
 class USphereComponent;
 class UStaticMeshComponent;
 class UProjectileMovementComponent;
+class UFXSystemAsset;
+class USoundBase;
 
 /*
  * 몬스터/보스 공용 발사체. 수평으로 직선 비행하고, 플레이어에 닿으면 데미지 후 사라짐.
@@ -56,7 +58,24 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = "0.1"))
 	float MaxLifeTime = 5.f;
 
+	// ---- 연출 (비워두면 재생 안 함). 날아가는 궤적은 BP에 Niagara 컴포넌트를 추가해서 ----
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|FX")
+	TObjectPtr<USoundBase> FireSound;
+
+	// 플레이어나 벽에 맞았을 때
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|FX")
+	TObjectPtr<UFXSystemAsset> HitEffect;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|FX")
+	TObjectPtr<USoundBase> HitSound;
+
+	// 플레이어에 맞았을 때 화면 흔들림
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|FX")
+	TSubclassOf<UCameraShakeBase> HitCameraShake;
+
 private:
 	float Damage = 0.f;
 	bool bHit = false;  // 한 발이 여러 번 데미지를 주지 않게
+	// 명중 연출 재생 후 제거
+	void HitAndDestroy();
 };

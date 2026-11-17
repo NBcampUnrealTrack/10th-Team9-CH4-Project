@@ -10,6 +10,8 @@ class AMonsterBase;
 class USphereComponent;
 class UAnimMontage;
 class UBehaviorTree;
+class UFXSystemAsset;
+class USoundBase;
 
 /*
  * 몬스터가 죽었을 때 방송(Broadcast)하는 델리게이트.
@@ -21,6 +23,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMonsterDied, AMonsterBase*, DeadM
 
 // 체력이 바뀔 때 방송. HP바 UI에서 구독. (몬스터, 현재 체력, 최대 체력)
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnMonsterHealthChanged, AMonsterBase*, Monster, float, CurrentHP, float, MaxHP);
+
+// 풀 몬스터가 사망 연출을 마치고 숨겨졌을 때 (풀 관리자가 구독해서 "빈자리"로 처리). C++ 전용
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnMonsterReturnedToPool, AMonsterBase*);
 
 USTRUCT(BlueprintType)
 struct FMonsterStatRow : public FTableRowBase
@@ -110,6 +115,23 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Monster") float GetMaxHP() const { return Stats.MaxHP; }
 
 	UFUNCTION(BlueprintPure, Category = "Monster") float GetHPRatio() const { return Stats.MaxHP > 0.f ? CurrentHP / Stats.MaxHP : 0.f; }
+
+	// ---------------- Object Pooling ----------------
+	// 풀에서 꺼낼 때: 위치 이동 + 살아있는 상태로 초기화 + AI 재시작
+	void ActivateFromPool(const FVector& Location, const FRotator& Rotation);
+
+	// 풀로 돌려보낼 때: 숨기고 충돌/이동/AI/애니메이션을 모두 멈춤
+	void DeactivateToPool();
+
+	// 풀 관리자가 만든 몬스터인지 (true면 죽어도 Destroy되지 않고 재활용)
+	void SetPooled(bool bInPooled) { bPooled = bInPooled; }
+	bool IsPooled() const { return bPooled; }
+
+	// 풀 안에서 대기 중인지 (= 꺼내 쓸 수 있는지)
+	bool IsInPool() const { return bInPool; }
+
+	// 반납 알림. 풀 관리자가 구독한다.
+	FOnMonsterReturnedToPool OnReturnedToPool;
 
 protected:
 	/*
@@ -216,6 +238,23 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Monster|Feedback")
 	float HitFlashDuration = 0.1f;
 
+	// ---- 연출 (비워두면 재생 안 함) ----
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX")
+	TObjectPtr<UFXSystemAsset> HitEffect;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX")
+	TObjectPtr<USoundBase> HitSound;
+
+	// 플레이어가 이 몬스터를 때렸을 때, 때린 플레이어 화면 흔들림 (손맛용, 아주 약하게)
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX")
+	TSubclassOf<UCameraShakeBase> HitByPlayerCameraShake;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX")
+	TObjectPtr<UFXSystemAsset> DeathEffect;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX")
+	TObjectPtr<USoundBase> DeathSound;
+
 	// ---------------- Drop ----------------
 
 	// 드랍할 스킬 책 액터 클래스. 오브젝트 담당이 만든 BP를 지정. 비워두면 드랍하지 않음.
@@ -231,5 +270,16 @@ private:
 
 	// 피격 번쩍임을 끄는 타이머 핸들. 연속으로 맞으면 타이머가 갱신되어 번쩍임이 이어짐.
 	FTimerHandle HitFlashTimer;
+
+	// 사망 연출이 끝난 뒤 숨기고 반납 알림을 보낸다 (타이머로 호출)
+	void ReturnToPool();
+
+	bool bPooled = false;   // 풀 몬스터인지
+	bool bInPool = false;   // 지금 풀에서 대기 중인지
+	FTimerHandle ReturnToPoolTimer;
+
+	// 처음 충돌 설정을 기억해 두었다가 다시 꺼낼 때 복원 (Die에서 NoCollision으로 바꾸므로)
+	ECollisionEnabled::Type DefaultCapsuleCollision = ECollisionEnabled::QueryAndPhysics;
+	ECollisionEnabled::Type DefaultTargetingCollision = ECollisionEnabled::QueryOnly;
 
 };

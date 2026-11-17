@@ -7,6 +7,9 @@
 #include "NiagaraSystem.h"
 #include "Particles/ParticleSystem.h"
 #include "Sound/SoundBase.h"
+#include "Camera/CameraShakeBase.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 
 void UMonsterFXLibrary::PlayFXAtLocation(const UObject* WorldContextObject, UFXSystemAsset* Effect, USoundBase* Sound,
 	FVector Location, FRotator Rotation, float EffectScale)
@@ -34,4 +37,25 @@ void UMonsterFXLibrary::PlayFXAtLocation(const UObject* WorldContextObject, UFXS
 	{
 		UGameplayStatics::PlaySoundAtLocation(World, Sound, Location);
 	}
+}
+
+void UMonsterFXLibrary::ShakeIfPlayer(AActor* Target, TSubclassOf<UCameraShakeBase> Shake, float Scale)
+{
+	const APawn* Pawn = Cast<APawn>(Target);
+	APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
+	if (!Shake || !PC)
+	{
+		return;  // 흔들림 미지정 or 플레이어가 아님
+	}
+	PC->ClientStartCameraShake(Shake, Scale);
+}
+
+void UMonsterFXLibrary::ShakeAtLocation(const UObject* WorldContextObject, TSubclassOf<UCameraShakeBase> Shake,
+	FVector Epicenter, float InnerRadius, float OuterRadius)
+{
+	if (!Shake)
+	{
+		return;
+	}
+	UGameplayStatics::PlayWorldCameraShake(WorldContextObject, Shake, Epicenter, InnerRadius, OuterRadius);
 }

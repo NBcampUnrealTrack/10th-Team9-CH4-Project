@@ -19,6 +19,36 @@ AMonsterAIController::AMonsterAIController()
 	// 나중에 몬스터끼리 길막이 심하면 부모를 ADetourCrowdAIController로 바꾸는 것을 고려.
 }
 
+void AMonsterAIController::RestartAI()
+{
+	AMonsterBase* Monster = Cast<AMonsterBase>(GetPawn());
+	if (!Monster || !Monster->GetBehaviorTree())
+	{
+		return;
+	}
+
+	// 멈춰 있던 BT를 처음부터 다시 실행
+	RunBehaviorTree(Monster->GetBehaviorTree());
+
+	// 이전 생에서 남은 값 초기화 (공격 중이었던 상태 등)
+	if (UBlackboardComponent* BB = GetBlackboardComponent())
+	{
+		BB->SetValueAsObject(Key_TargetActor, UGameplayStatics::GetPlayerPawn(this, 0));
+		BB->SetValueAsFloat(Key_AttackInterval, Monster->GetStats().AttackInterval);
+		BB->SetValueAsBool(Key_InAttackRange, false);
+		BB->SetValueAsBool(Key_IsAttacking, false);
+	}
+}
+
+void AMonsterAIController::StopAI()
+{
+	StopMovement();
+	if (BrainComponent)
+	{
+		BrainComponent->StopLogic(TEXT("Monster pooled or dead"));
+	}
+}
+
 void AMonsterAIController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
