@@ -3,9 +3,11 @@
 #include "Monster/Common/MonsterFXLibrary.h"
 #include "Components/CapsuleComponent.h"               // 이동용 캡슐 콜리전 (사망 시 끄기)
 #include "Components/SphereComponent.h"                // 커서 타겟팅용 구체 콜리전 
+#include "Components/DecalComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"  // 이동 속도, 회전, RVO 회피
 #include "Engine/World.h"                              // SpawnActor
 #include "TimerManager.h"                              // 피격 번쩍임 타이머        
+#include "Kismet/GameplayStatics.h"
 
 AMonsterBase::AMonsterBase()
 {
@@ -56,6 +58,9 @@ AMonsterBase::AMonsterBase()
 	TargetingCollision->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); 
 	// ※ PlayerController의 GetHitResultUnderCursor 기본 채널이 Visibility.
 	// 캐릭터 담당이 다른 채널을 쓰면 여기를 그 채널로 바꿈.
+
+	// 피, 텔레그래프 등 바닥 데칼이 몬스터 몸에 묻지 않게
+	GetMesh()->SetReceivesDecals(false);
 
 }
 
@@ -129,12 +134,18 @@ void AMonsterBase::OnHit(float Damage, AActor* DamageCauser)
 
 	// 피격 몽타주. 단, 공격 몽타주 재생 중이면 생략함.
 	// → 플레이어 공격(0.5초)이 몬스터 공격(2초)보다 빨라서, 피격마다 공격이 끊기면 무한 경직이 생김.
-	if (HitMontage && GetCurrentMontage() != AttackMontage)
+	if (HitMontage && GetCurrentMontage() != GetAttackMontage())
 	{
 		PlayAnimMontage(HitMontage);
 	}
 
 	// TODO: 넉백, 데미지 숫자 표시
+
+	// 확률로 피 데칼
+	if (FMath::FRand() < HitBloodChance)
+	{
+		SpawnBloodDecal(1.f);
+	}
 }
 
 void AMonsterBase::Die(AActor* Killer)
@@ -175,6 +186,8 @@ void AMonsterBase::Die(AActor* Killer)
 
 	UMonsterFXLibrary::PlayFXAtLocation(this, DeathEffect, DeathSound, GetActorLocation(), GetActorRotation());
 
+	SpawnBloodDecal(DeathBloodScale);
+
 	// 드랍 → 알림 순서: 구독자(스테이지 클리어 판정 등)가 알림을 받는 시점에 드랍은 이미 끝나 있게.
 	SpawnDrops();
 	OnMonsterDied.Broadcast(this);
@@ -213,6 +226,26 @@ float AMonsterBase::GetDistance2DTo(const AActor* Other) const
 	return Other ? FVector::Dist2D(GetActorLocation(), Other->GetActorLocation()) : TNumericLimits<float>::Max();
 }
 
+UAnimMontage* AMonsterBase::PickAttackMontage()
+{
+	// 비어 있는 칸은 빼고 후보 모으기
+	TArray<UAnimMontage*> Candidates;
+	for (UAnimMontage* Montage : AttackMontageVariants)
+	{
+		if (Montage)
+		{
+			Candidates.Add(Montage);
+		}
+	}
+
+	// 후보가 있으면 랜덤, 없으면 기본 AttackMontage
+	CurrentAttackMontage = (Candidates.Num() > 0)
+		? Candidates[FMath::RandRange(0, Candidates.Num() - 1)]
+		: AttackMontage.Get();
+
+	return CurrentAttackMontage;
+}
+
 void AMonsterBase::PlayHitFlash()
 {
 	// 오버레이 머티리얼: 원래 머티리얼 위에 한 겹 덮어씌움. (UE5.1+)
@@ -234,6 +267,32 @@ void AMonsterBase::ReturnToPool()
 {
 	DeactivateToPool();
 	OnReturnedToPool.Broadcast(this);  // 풀 관리자에게 "빈자리 생김"
+}
+
+void AMonsterBase::SpawnBloodDecal(float SizeScale)
+{
+	if (!BloodDecal)
+	{
+		return;  // 머티리얼 미지정 → 안 뿌림
+	}
+
+	// 위치: 발밑(캡슐 바닥) + 살짝 흩뿌리기
+	FVector Location = GetActorLocation();
+	Location.Z -= GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	Location += FVector(FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-30.f, 30.f), 0.f);
+
+	// 회전: 바닥을 향하게(Pitch -90) + 랜덤으로 돌려서 매번 다른 모양
+	const FRotator Rotation(-90.f, 0.f, FMath::FRandRange(0.f, 360.f));
+
+	// 크기: 배율 × 랜덤(0.8~1.2)
+	const FVector Size = BloodDecalSize * SizeScale * FMath::FRandRange(0.8f, 1.2f);
+
+	// LifeSpan은 0으로 두고, 아래 SetFadeOut으로 "유지 → 서서히 사라짐 → 삭제"를 처리
+	if (UDecalComponent* Decal = UGameplayStatics::SpawnDecalAtLocation(this, BloodDecal, Size, Location, Rotation, 0.f))
+	{
+		Decal->SortOrder = BloodDecalSortOrder;
+		Decal->SetFadeOut(BloodDecalLifeSpan * 0.7f, BloodDecalLifeSpan * 0.3f, false);
+	}
 }
 
 void AMonsterBase::DeactivateToPool()
