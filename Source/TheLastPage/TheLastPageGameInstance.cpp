@@ -363,6 +363,9 @@ EEndingType UTheLastPageGameInstance::GetAvailableEndingType() const
 
 void UTheLastPageGameInstance::ResetProgressForNewGame()
 {
+    // 새 게임 시작시 조작 가이드에 대한 필요 여부를 true로 만들어줌.
+    bPendingControlsGuide = true;
+
     for (TPair<ESkillBookType, int32>& Entry : SkillBookCounts)
     {
         if (Entry.Value != 0)
@@ -392,6 +395,13 @@ void UTheLastPageGameInstance::ResetProgressForNewGame()
     OnMainQuestStateChanged.Broadcast(MainQuestStageIndex, MainQuestState);
     OnBossStageClearStateChanged.Broadcast(false);
     OnProgressReset.Broadcast();
+}
+
+bool UTheLastPageGameInstance::ConsumePendingControlsGuide()
+{
+    const bool bShouldShowGuide = bPendingControlsGuide;
+    bPendingControlsGuide = false;
+    return bShouldShowGuide;
 }
 
 // 현재의 상황에서 Save가 가능한 상황인지 파악하는 함수
@@ -651,6 +661,7 @@ bool UTheLastPageGameInstance::LoadProgress()
     const bool bPreviousBossStageCleared = bBossStageCleared;
     const TSet<FName> PreviousSealIds = CollectedSealIds;
 
+    bPendingControlsGuide = false;
     SkillBookCounts = LoadedBookCounts;
     SkillUpgradeLevels = MoveTemp(LoadedUpgradeLevels);
     ClearedStageIndices = MoveTemp(LoadedClearedStageIndices);
