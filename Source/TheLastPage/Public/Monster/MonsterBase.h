@@ -12,6 +12,7 @@ class UAnimMontage;
 class UBehaviorTree;
 class UFXSystemAsset;
 class USoundBase;
+class UMaterialInterface;
 
 /*
  * 몬스터가 죽었을 때 방송(Broadcast)하는 델리게이트.
@@ -100,9 +101,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Monster") 
 	UBehaviorTree* GetBehaviorTree() const { return BehaviorTree; }
 
-	// 기본 공격 몽타주. BTTask_MeleeAttack에서 재생함.
-	UFUNCTION(BlueprintPure, Category = "Monster") 
-	UAnimMontage* GetAttackMontage() const { return AttackMontage; }
+	// 지금 사용 중인 공격 몽타주 (PickAttackMontage로 고른 것. 아직 안 골랐으면 기본 AttackMontage)
+	UFUNCTION(BlueprintPure, Category = "Monster")
+	UAnimMontage* GetAttackMontage() const { return CurrentAttackMontage ? CurrentAttackMontage : AttackMontage; }
+
+	// 이번 공격에 쓸 몽타주를 고른다. (후보가 있으면 그중 랜덤, 없으면 AttackMontage) BT 공격 Task에서 호출
+	UAnimMontage* PickAttackMontage();
 
 	// 사망 알림. 다른 클래스에서 OnMonsterDied.AddDynamic(this, &내클래스::함수)로 구독.
 	UPROPERTY(BlueprintAssignable, Category = "Monster") 
@@ -214,6 +218,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Monster|Animation") 
 	TObjectPtr<UAnimMontage> AttackMontage;
 
+	// 공격 몽타주 후보. 여러 개 넣으면 공격할 때마다 랜덤으로 고름. (예: 골렘 = 휘두르기 + 로켓 펀치)
+	// 비워두면 AttackMontage 하나만 사용 (기존 몬스터는 그대로)
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|Animation")
+	TArray<TObjectPtr<UAnimMontage>> AttackMontageVariants;
+
 	// 피격 시 재생할 몽타주. 비워두면 재생하지 않음.
 	UPROPERTY(EditDefaultsOnly, Category = "Monster|Animation") 
 	TObjectPtr<UAnimMontage> HitMontage;
@@ -255,6 +264,31 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX")
 	TObjectPtr<USoundBase> DeathSound;
 
+	// ---- 피 데칼 (비워두면 안 뿌림) ----
+	// 데칼 머티리얼 (Material Domain = Deferred Decal)
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX|Blood")
+	TObjectPtr<UMaterialInterface> BloodDecal;
+
+	// 데칼 크기 (X = 투영 깊이, Y/Z = 가로/세로 반지름, cm)
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX|Blood")
+	FVector BloodDecalSize = FVector(60.f, 60.f, 60.f);
+
+	// 사라지기까지 시간(초). 마지막 30% 동안 서서히 흐려짐
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX|Blood", meta = (ClampMin = "0.1"))
+	float BloodDecalLifeSpan = 8.f;
+
+	// 맞을 때 피가 뿌려질 확률 (0~1)
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX|Blood", meta = (ClampMin = "0", ClampMax = "1"))
+	float HitBloodChance = 1.0f;
+
+	// 죽을 때 데칼 크기 배율
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX|Blood", meta = (ClampMin = "0"))
+	float DeathBloodScale = 2.f;
+
+	// 데칼이 겹칠 때 순서. 보스 텔레그래프(0)보다 아래에 그려지게 음수
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX|Blood")
+	int32 BloodDecalSortOrder = -1;
+
 	// ---------------- Drop ----------------
 
 	// 드랍할 스킬 책 액터 클래스. 오브젝트 담당이 만든 BP를 지정. 비워두면 드랍하지 않음.
@@ -281,5 +315,12 @@ private:
 	// 처음 충돌 설정을 기억해 두었다가 다시 꺼낼 때 복원 (Die에서 NoCollision으로 바꾸므로)
 	ECollisionEnabled::Type DefaultCapsuleCollision = ECollisionEnabled::QueryAndPhysics;
 	ECollisionEnabled::Type DefaultTargetingCollision = ECollisionEnabled::QueryOnly;
+
+	// 발밑에 피 데칼을 뿌린다 (SizeScale: 크기 배율)
+	void SpawnBloodDecal(float SizeScale);
+
+	// PickAttackMontage로 고른 이번 공격 몽타주
+	UPROPERTY()
+	TObjectPtr<UAnimMontage> CurrentAttackMontage;
 
 };

@@ -28,7 +28,7 @@ EBTNodeResult::Type UBTTask_MeleeAttack::ExecuteTask(UBehaviorTreeComponent& Own
 		return EBTNodeResult::Failed;
 	}
 
-	UAnimMontage* Montage = Monster->GetAttackMontage();
+	UAnimMontage* Montage = Monster->PickAttackMontage();  // 후보 중 랜덤 (없으면 기본)
 	UAnimInstance* Anim = Monster->GetMesh() ? Monster->GetMesh()->GetAnimInstance() : nullptr;
 	if (!Montage || !Anim)
 	{
