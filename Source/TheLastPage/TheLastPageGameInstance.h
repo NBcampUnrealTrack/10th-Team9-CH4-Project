@@ -138,6 +138,10 @@ public:
     UFUNCTION(BlueprintCallable, Category = "New Game")
     void ResetProgressForNewGame();
 
+    // 새 게임의 첫 로비에서 조작 안내 표시 요청을 한 번 가져온다.
+    UFUNCTION(BlueprintCallable, Category = "New Game")
+    bool ConsumePendingControlsGuide();
+
     // 로비 초기화가 완료되어 저장 가능한 상태인지 확인
     UFUNCTION(BlueprintPure, Category = "Save Game")
     bool CanSaveProgress() const;
@@ -205,4 +209,8 @@ private:
 
     UPROPERTY(Transient)
     TSet<FName> CollectedSealIds;
+
+    // 새 게임을 시작한 뒤 첫 로비에서만 사용하는 임시 상태.
+    UPROPERTY(Transient)
+    bool bPendingControlsGuide = false;
 };
