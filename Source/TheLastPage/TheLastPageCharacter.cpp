@@ -11,7 +11,9 @@
 #include "Materials/Material.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
-#include "Kismet/KismetSystemLibrary.h"
+#include "Engine/OverlapResult.h"
+#include "Interaction/CorruptionObject.h"
+#include "Monster/MonsterBase.h"
 #include "TheLastPageGameInstance.h"
 
 ATheLastPageCharacter::ATheLastPageCharacter()
@@ -227,44 +229,46 @@ bool ATheLastPageCharacter::TryBasicAttack(FVector AimLocation)
         FRotator(0.0f, AttackDirection.Rotation().Yaw, 0.0f)
     );
 
-    // 캐릭터 앞쪽의 짧은 구간을 구체로 검사한다.
-    const float TraceRadius = 40.0f;
-    const FVector Start =
-        GetActorLocation() + AttackDirection * 90.0f;
-    const FVector End =
-        GetActorLocation() + AttackDirection * 150.0f;
+    // 커서 방향의 전방 부채꼴에 들어온 몬스터와 오염 오브젝트를 찾는다.
+    constexpr float AttackRadius = 240.0f;
+    constexpr float MinForwardDot = 0.25f; // 공격 방향 좌우 60도
+    const FVector AttackOrigin = GetActorLocation();
+    const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(BasicAttack), false, this);
+    const FCollisionObjectQueryParams ObjectParams(FCollisionObjectQueryParams::AllObjects);
 
-    TArray<AActor*> ActorsToIgnore;
-    ActorsToIgnore.Add(this);
-
-    FHitResult Hit;
-
-    const bool bHit = UKismetSystemLibrary::SphereTraceSingle(
-        this,
-        Start,
-        End,
-        TraceRadius,
-        UEngineTypes::ConvertToTraceType(ECC_Visibility),
-        false,
-        ActorsToIgnore,
-        EDrawDebugTrace::None,
-        Hit,
-        true,
-        FLinearColor::Red,
-        FLinearColor::Green,
-        0.5f
+    TArray<FOverlapResult> Overlaps;
+    GetWorld()->OverlapMultiByObjectType(
+        Overlaps,
+        AttackOrigin,
+        FQuat::Identity,
+        ObjectParams,
+        FCollisionShape::MakeSphere(AttackRadius),
+        QueryParams
     );
 
-    // 범위 내에서 처음 충돌한 대상 하나에게만 데미지를 준다.
-    if (bHit && IsAttackTargetValid(Hit.GetActor()))
+    // 충돌 컴포넌트가 여러 개인 대상도 공격 한 번에 피해를 한 번만 받는다.
+    TSet<AActor*> HitActors;
+    for (const FOverlapResult& Overlap : Overlaps)
     {
-        UGameplayStatics::ApplyDamage(
-            Hit.GetActor(),
-            BasicAttackDamage,
-            GetController(),
-            this,
-            nullptr
-        );
+        AActor* Target = Overlap.GetActor();
+        if (!IsAttackTargetValid(Target) || HitActors.Contains(Target))
+        {
+            continue;
+        }
+
+        if (!Target->IsA<AMonsterBase>() && !Target->IsA<ACorruptionObject>())
+        {
+            continue;
+        }
+
+        const FVector ToTarget = Target->GetActorLocation() - AttackOrigin;
+        if (FVector::DotProduct(AttackDirection, ToTarget.GetSafeNormal2D()) < MinForwardDot)
+        {
+            continue;
+        }
+
+        HitActors.Add(Target);
+        UGameplayStatics::ApplyDamage(Target, BasicAttackDamage, GetController(), this, nullptr);
     }
 
     // 맞은 대상이 없어도 공격 자체는 성공이다.
