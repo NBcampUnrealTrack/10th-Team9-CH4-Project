@@ -438,6 +438,12 @@ bool UTheLastPageGameInstance::HasSaveData() const
 bool UTheLastPageGameInstance::IsSkillUnlocked(
     EPlayerSkill Skill) const
 {
+
+#if WITH_EDITOR
+    // 에디터에서 스킬 테스트 시 모든 스킬을 임시 해금한다.
+    return true;
+#else
+
     switch (Skill)
     {
     case EPlayerSkill::Heal:
@@ -455,6 +461,7 @@ bool UTheLastPageGameInstance::IsSkillUnlocked(
     default:
         return false;
     }
+#endif
 }
 
 // Save한 후 성공 여부를 반환하는 함수
