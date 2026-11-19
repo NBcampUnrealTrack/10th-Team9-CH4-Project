@@ -63,6 +63,22 @@ public:
 	// 대상이 범위 안에 있는지 (모양별로 다르게 판정)
 	bool IsInside(const AActor* Target) const;
 
+	/*
+	 * 공격 경고가 종료되었을 때 블루프린트에서 실행할 이벤트.
+	 *
+	 * - C++에서는 경고 종료 시점에 이 이벤트를 호출한다.
+	 * - 실제 가시 이펙트 생성과 배치 계산은 자식 BP에서 구현한다.
+	 * - 직사각형과 부채꼴 공격이 공통으로 사용한다.
+	 *
+	 * @param InShape      공격 범위 모양 (Rectangle / Sector / Circle)
+	 * @param InLength     직사각형 전체 길이(cm)
+	 * @param InWidth      직사각형 전체 폭(cm)
+	 * @param InRadius     원형 또는 부채꼴 반지름(cm)
+	 * @param InHalfAngle  부채꼴 중심 기준 반각(도)
+	 */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Telegraph|FX")
+	void OnBurstTriggered(ETelegraphShape InShape, float InLength, float InWidth, float InRadius, float InHalfAngle);
+
 protected:
 	// 예고 중에만 켜진다. 경과 시간에 따라 데칼의 Progress를 0 → 1로 올림.
 	virtual void Tick(float DeltaSeconds) override;
@@ -110,6 +126,10 @@ protected:
 	// 폭발 흔들림: 중심에서 Inner 안은 최대, Outer 밖은 0
 	UPROPERTY(EditAnywhere, Category = "Telegraph|FX")
 	TSubclassOf<UCameraShakeBase> ExplodeCameraShake;
+
+	// 경고 종료 시 생성할 가시 이펙트 BP
+	UPROPERTY(EditDefaultsOnly, Category = "Telegraph|FX")
+	TSubclassOf<AActor> BurstEffectClass;
 
 	UPROPERTY(EditAnywhere, Category = "Telegraph|FX", meta = (ClampMin = "0"))
 	float ShakeInnerRadius = 500.f;
