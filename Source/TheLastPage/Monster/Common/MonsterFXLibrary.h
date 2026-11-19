@@ -27,6 +27,12 @@ public:
 	static void PlayFXAtLocation(const UObject* WorldContextObject, UFXSystemAsset* Effect, USoundBase* Sound,
 		FVector Location, FRotator Rotation, float EffectScale = 1.f);
 
+	// 이펙트를 컴포넌트에 "붙여서" 재생한다. (대상이 움직여도 이펙트가 따라감)
+	// Location은 월드 좌표. 붙인 뒤에도 그 상대 위치를 유지한다.
+	UFUNCTION(BlueprintCallable, Category = "Monster|FX", meta = (WorldContext = "WorldContextObject"))
+	static void PlayFXAttached(UObject* WorldContextObject, UFXSystemAsset* Effect, USoundBase* Sound,
+		USceneComponent* AttachTo, FVector Location, float Scale = 1.f);
+
 	// Target이 플레이어(PlayerController가 조종 중인 Pawn)면 그 화면을 흔듦. 아니면 무시.
 	UFUNCTION(BlueprintCallable, Category = "Monster|FX")
 	static void ShakeIfPlayer(AActor* Target, TSubclassOf<UCameraShakeBase> Shake, float Scale = 1.f);

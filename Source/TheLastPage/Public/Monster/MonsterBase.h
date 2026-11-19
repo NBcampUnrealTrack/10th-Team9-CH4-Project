@@ -13,6 +13,7 @@ class UBehaviorTree;
 class UFXSystemAsset;
 class USoundBase;
 class UMaterialInterface;
+class UDamageType;
 
 /*
  * 몬스터가 죽었을 때 방송(Broadcast)하는 델리게이트.
@@ -248,11 +249,25 @@ protected:
 	float HitFlashDuration = 0.1f;
 
 	// ---- 연출 (비워두면 재생 안 함) ----
-	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX")
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX", meta = (DisplayName = "Skill Hit Effect"))
 	TObjectPtr<UFXSystemAsset> HitEffect;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX")
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX", meta = (DisplayName = "Skill Hit Sound"))
 	TObjectPtr<USoundBase> HitSound;
+
+	// 일반 공격(근접)에 맞았을 때 사운드. 이펙트 없이 소리만 낸다.
+	// (스킬에 맞았을 때는 기존 HitEffect + HitSound 사용)
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX")
+	TObjectPtr<USoundBase> BasicHitSound;
+
+	// 이 DamageType(또는 자식)으로 들어온 데미지는 "스킬"로 취급한다.
+	// 캐릭터 쪽에서 스킬용 DamageType을 따로 넘겨줄 때 여기에 등록.
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX")
+	TArray<TSubclassOf<UDamageType>> SkillDamageTypes;
+
+	// 피격 이펙트 크기 배율 (몬스터 크기에 맞춰 BP에서 조절)
+	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX", meta = (ClampMin = "0.1"))
+	float HitEffectScale = 1.f;
 
 	// 플레이어가 이 몬스터를 때렸을 때, 때린 플레이어 화면 흔들림 (손맛용, 아주 약하게)
 	UPROPERTY(EditDefaultsOnly, Category = "Monster|FX")
@@ -318,6 +333,12 @@ private:
 
 	// 발밑에 피 데칼을 뿌린다 (SizeScale: 크기 배율)
 	void SpawnBloodDecal(float SizeScale);
+
+	// 이번 피격이 스킬인지 (TakeDamage에서 판정 → OnHit에서 사용)
+	bool bLastHitWasSkill = false;
+
+	// 스킬 공격인지 판정
+	bool IsSkillDamage(const FDamageEvent& DamageEvent, AActor* DamageCauser) const;
 
 	// PickAttackMontage로 고른 이번 공격 몽타주
 	UPROPERTY()

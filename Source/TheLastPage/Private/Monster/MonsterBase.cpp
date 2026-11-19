@@ -5,6 +5,8 @@
 #include "Components/SphereComponent.h"                // 커서 타겟팅용 구체 콜리전 
 #include "Components/DecalComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"  // 이동 속도, 회전, RVO 회피
+#include "GameFramework/DamageType.h"
+#include "Engine/DamageEvents.h"                       // FDamageEvent (DamageTypeClass 읽기)
 #include "Engine/World.h"                              // SpawnActor
 #include "TimerManager.h"                              // 피격 번쩍임 타이머        
 #include "Kismet/GameplayStatics.h"
@@ -106,6 +108,9 @@ float AMonsterBase::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 	const float Actual = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	if (Actual <= 0.f) return 0.f;
 
+	// 스킬인지 일반 공격인지 먼저 판정 (OnHit에서 이펙트/사운드를 나눠 쓰기 위해)
+	bLastHitWasSkill = IsSkillDamage(DamageEvent, DamageCauser);
+
 	// 체력 감소. Clamp로 0 아래 / 최대치 위로 벗어나지 않게 함.
 	CurrentHP = FMath::Clamp(CurrentHP - Actual, 0.f, Stats.MaxHP);
 	BroadcastHealth();  // HP바 갱신 (사망 처리보다 먼저 → 0이 된 것도 UI에 반영)
@@ -123,10 +128,33 @@ float AMonsterBase::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 
 void AMonsterBase::OnHit(float Damage, AActor* DamageCauser)
 {
-	UMonsterFXLibrary::PlayFXAtLocation(this, HitEffect, HitSound, GetActorLocation(), GetActorRotation());
-
-	// 때린 쪽이 플레이어면 그 화면을 살짝 흔듦 (DamageCauser = 플레이어 캐릭터 or 플레이어가 쏜 발사체)
+	// 때린 쪽 찾기 (DamageCauser = 플레이어 캐릭터 or 플레이어가 쏜 발사체 → 발사체면 Instigator가 플레이어)
 	AActor* Attacker = (DamageCauser && DamageCauser->GetInstigator()) ? DamageCauser->GetInstigator() : DamageCauser;
+
+	if (bLastHitWasSkill)
+	{
+		// 스킬: 이펙트 + 사운드. 공격자 쪽 몸 표면에서 터지고, 캡슐에 붙여서 몬스터가 움직여도 따라가게.
+		FVector HitLoc = GetActorLocation();
+		if (Attacker)
+		{
+			FVector ToAttacker = Attacker->GetActorLocation() - HitLoc;
+			ToAttacker.Z = 0.f;  // 높이는 무시하고 수평 방향만
+			HitLoc += ToAttacker.GetSafeNormal() * GetCapsuleComponent()->GetScaledCapsuleRadius();
+		}
+		UMonsterFXLibrary::PlayFXAttached(this, HitEffect, HitSound, GetCapsuleComponent(), HitLoc, HitEffectScale);
+	}
+	else if (BasicHitSound)
+	{
+		// 일반 공격(근접): 사운드만
+		UGameplayStatics::PlaySoundAtLocation(this, BasicHitSound, GetActorLocation());
+	}
+
+	// [테스트용] 판정 확인 로그. 확인 끝나면 지워도 됨.
+	UE_LOG(LogTemp, Log, TEXT("[Hit] %s <- %s (%s)"), *GetName(),
+		DamageCauser ? *DamageCauser->GetName() : TEXT("None"),
+		bLastHitWasSkill ? TEXT("Skill") : TEXT("Basic"));
+
+	// 때린 쪽이 플레이어면 그 화면을 살짝 흔듦
 	UMonsterFXLibrary::ShakeIfPlayer(Attacker, HitByPlayerCameraShake);
 
 	// 피격 번쩍임 (탑뷰에서 "맞았다"를 가장 확실하게 보여주는 연출)
@@ -363,4 +391,28 @@ void AMonsterBase::ActivateFromPool(const FVector& Location, const FRotator& Rot
 	{
 		AIC->RestartAI();
 	}
+}
+
+bool AMonsterBase::IsSkillDamage(const FDamageEvent& DamageEvent, AActor* DamageCauser) const
+{
+	// 1순위: DamageType으로 구분 (캐릭터 쪽이 스킬용 DamageType을 넘기는 경우)
+	if (const UClass* TypeClass = DamageEvent.DamageTypeClass.Get())
+	{
+		for (const TSubclassOf<UDamageType>& SkillType : SkillDamageTypes)
+		{
+			if (SkillType && TypeClass->IsChildOf(SkillType))
+			{
+				return true;
+			}
+		}
+	}
+
+	// 2순위: 때린 액터가 Pawn(플레이어 본인)이 아니면 → 투사체/스킬 액터로 보고 스킬 처리
+	if (DamageCauser && !DamageCauser->IsA<APawn>())
+	{
+		return true;
+	}
+
+	// 그 외: 플레이어가 직접 때린 일반 공격
+	return false;
 }
