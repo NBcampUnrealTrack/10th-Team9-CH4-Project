@@ -108,6 +108,9 @@ void ATelegraphActor::Tick(float DeltaSeconds)
 		bActive = false;
 		SetActorTickEnabled(false);
 
+		// 공격 범위 정보를 블루프린트에 전달하고 가시 이펙트 생성 요청
+		OnBurstTriggered(Shape, HalfLength * 2.f, HalfWidth * 2.f, Radius, HalfAngleDeg);
+
 		// 폭발 연출 (표시 전용 텔레그래프는 BP에서 칸을 비워두면 재생 안 됨)
 		UMonsterFXLibrary::PlayFXAtLocation(this, ExplodeEffect, ExplodeSound,
 			GetActorLocation(), GetActorRotation(), ExplodeEffectScale);
