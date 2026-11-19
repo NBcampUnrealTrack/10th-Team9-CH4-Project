@@ -39,6 +39,33 @@ void UMonsterFXLibrary::PlayFXAtLocation(const UObject* WorldContextObject, UFXS
 	}
 }
 
+void UMonsterFXLibrary::PlayFXAttached(UObject* WorldContextObject, UFXSystemAsset* Effect, USoundBase* Sound, USceneComponent* AttachTo, FVector Location, float Scale)
+{
+	if (!AttachTo) return;
+
+	const FVector ScaleVec(Scale);
+
+	// 나이아가라 / 캐스케이드 둘 다 지원 (PlayFXAtLocation과 같은 방식)
+	if (UNiagaraSystem* NS = Cast<UNiagaraSystem>(Effect))
+	{
+		// KeepWorldPosition: 지정한 월드 위치에 생성하고, 그 상태로 컴포넌트에 붙인다.
+		// bAutoDestroy = true: 재생이 끝나면 컴포넌트가 자동 삭제된다.
+		UNiagaraFunctionLibrary::SpawnSystemAttached(NS, AttachTo, NAME_None, Location, FRotator::ZeroRotator,
+			ScaleVec, EAttachLocation::KeepWorldPosition, true, ENCPoolMethod::None);
+	}
+	else if (UParticleSystem* PS = Cast<UParticleSystem>(Effect))
+	{
+		UGameplayStatics::SpawnEmitterAttached(PS, AttachTo, NAME_None, Location, FRotator::ZeroRotator,
+			ScaleVec, EAttachLocation::KeepWorldPosition, true);
+	}
+
+	// 사운드는 붙일 필요 없이 그 위치에서 한 번 재생
+	if (Sound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(WorldContextObject, Sound, Location);
+	}
+}
+
 void UMonsterFXLibrary::ShakeIfPlayer(AActor* Target, TSubclassOf<UCameraShakeBase> Shake, float Scale)
 {
 	const APawn* Pawn = Cast<APawn>(Target);
