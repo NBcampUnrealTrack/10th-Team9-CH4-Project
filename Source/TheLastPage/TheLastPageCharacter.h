@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "TimerManager.h"
+#include "Misc/Optional.h"
 #include "TheLastPageCharacter.generated.h"
 
 /**
@@ -107,6 +108,11 @@ private:
 		double& NextUseTime
 	);
 
+	float GetSkillEffectAmount(EPlayerSkill Skill) const;
+
+	// 현재 홀드 입력을 점유한 스킬입니다.
+	TOptional<EPlayerSkill> HeldSkill;
+
 public:
 
 	/** Constructor */
@@ -179,5 +185,14 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Combat|Events")
 	FOnSkillCooldownStarted OnSkillCooldownStarted;
+
+	UFUNCTION(BlueprintCallable, Category = "Combat|Input")
+	bool TryBeginSkillHold(EPlayerSkill Skill);
+
+	UFUNCTION(BlueprintPure, Category = "Combat|Input")
+	bool IsHoldingSkill(EPlayerSkill Skill) const;
+
+	UFUNCTION(BlueprintCallable, Category = "Combat|Input")
+	void EndSkillHold(EPlayerSkill Skill);
 };
 

@@ -196,8 +196,43 @@ bool ATheLastPageCharacter::TryCommitAction(
     return true;
 }
 
+bool ATheLastPageCharacter::TryBeginSkillHold(EPlayerSkill Skill)
+{
+    const bool bSupportsHold =
+        Skill == EPlayerSkill::AreaAttack ||
+        Skill == EPlayerSkill::SingleAttack ||
+        Skill == EPlayerSkill::WideAttack;
+
+    if (!bSupportsHold || HeldSkill.IsSet())
+    {
+        return false;
+    }
+
+    HeldSkill = Skill;
+    return true;
+}
+
+bool ATheLastPageCharacter::IsHoldingSkill(EPlayerSkill Skill) const
+{
+    return HeldSkill.IsSet() && HeldSkill.GetValue() == Skill;
+}
+
+void ATheLastPageCharacter::EndSkillHold(EPlayerSkill Skill)
+{
+    // 잠금을 건 스킬의 입력이 끝났을 때만 잠금을 해제합니다.
+    if (IsHoldingSkill(Skill))
+    {
+        HeldSkill.Reset();
+    }
+}
+
 bool ATheLastPageCharacter::TryBasicAttack(FVector AimLocation)
 {
+    if (HeldSkill.IsSet())
+    {
+        return false;
+    }
+
     // 높이 차이는 무시하고 커서 방향을 구한다.
     FVector AttackDirection = AimLocation - GetActorLocation();
     AttackDirection.Z = 0.0f;
@@ -275,11 +310,37 @@ bool ATheLastPageCharacter::TryBasicAttack(FVector AimLocation)
     return true;
 }
 
+float ATheLastPageCharacter::GetSkillEffectAmount(EPlayerSkill Skill) const
+{
+    const int32 SkillIndex = static_cast<int32>(Skill);
+    if (SkillIndex < 0 || SkillIndex >= UE_ARRAY_COUNT(SkillDefaults))
+    {
+        return 0.0f;
+    }
+
+    const UTheLastPageGameInstance* GameInstance =
+        Cast<UTheLastPageGameInstance>(GetGameInstance());
+
+    const int32 UpgradeLevel = GameInstance
+        ? FMath::Clamp(GameInstance->GetSkillUpgradeLevel(Skill), 0, 5)
+        : 0;
+
+    constexpr float BonusPerLevel = 0.20f;
+    const float BaseEffectAmount = SkillDefaults[SkillIndex].EffectAmount;
+
+    return BaseEffectAmount * (1.0f + UpgradeLevel * BonusPerLevel);
+}
+
 bool ATheLastPageCharacter::TryUseSkill(
     EPlayerSkill Skill,
     const TArray<AActor*>& Targets
 )
 {
+    if (HeldSkill.IsSet() && !IsHoldingSkill(Skill))
+    {
+        return false;
+    }
+
     const int32 SkillIndex = static_cast<int32>(Skill);
     if (SkillIndex < 0 || SkillIndex >= UE_ARRAY_COUNT(SkillDefaults))
     {
@@ -313,7 +374,7 @@ bool ATheLastPageCharacter::TryUseSkill(
         );
 
         CurrentHP = FMath::Min(
-            CurrentHP + Defaults.EffectAmount,
+            CurrentHP + GetSkillEffectAmount(Skill),
             MaxHP
         );
 
@@ -384,7 +445,7 @@ void ATheLastPageCharacter::ResolveSkillHit(
         return;
     }
 
-    const FSkillDefaults& Defaults = SkillDefaults[SkillIndex];
+    const float Damage = GetSkillEffectAmount(Skill);
 
     // 같은 대상이 배열에 여러 번 들어와도 한 번만 공격한다.
     TArray<AActor*> ValidTargets;
@@ -415,7 +476,7 @@ void ATheLastPageCharacter::ResolveSkillHit(
 
         UGameplayStatics::ApplyDamage(
             Target,
-            Defaults.EffectAmount,
+            Damage,
             GetController(),
             this,
             nullptr
