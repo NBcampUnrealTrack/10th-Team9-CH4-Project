@@ -22,8 +22,8 @@ namespace
 
 ATheLastPageGameMode::ATheLastPageGameMode()
 {
-	// 현재 맵의 진행 상태를 관리할 GameState 클래스를 지정
-	GameStateClass = ATheLastPageGameState::StaticClass();
+    // 현재 맵의 진행 상태를 관리할 GameState 클래스를 지정
+    GameStateClass = ATheLastPageGameState::StaticClass();
 }
 
 void ATheLastPageGameMode::StartPlay()
@@ -120,14 +120,42 @@ void ATheLastPageGameMode::HandlePlayerDied()
         PlayerController->bShowMouseCursor = true;
     }
 
-    // 게임오버 화면 뒤에서 전투가 계속되지 않게 정지한다. 복귀 함수에서 해제한다.
-    if (!UGameplayStatics::SetGamePaused(this, true))
-    {
-        UE_LOG(LogTemp, Warning, TEXT("게임오버 처리: 일시정지 요청에 실패했습니다."));
-    }
+    // 실패 판정과 입력 차단은 유지하고, 사망 연출 동안 월드는 계속 실행한다.
+    GetWorldTimerManager().SetTimer(
+        PlayerDeathTimerHandle,
+        this,
+        &ATheLastPageGameMode::FinishPlayerDeath,
+        FMath::Clamp(PlayerDeathDelay, 2.0f, 10.0f),
+        false
+    );
 
     // 이미 주운 강화북과 과거 진행 기록은 GameInstance에 그대로 유지한다.
     UE_LOG(LogTemp, Log, TEXT("플레이어 사망: 스테이지 실패"));
+}
+
+void ATheLastPageGameMode::FinishPlayerDeath()
+{
+    const ATheLastPageGameState* CurrentGameState =
+        GetGameState<ATheLastPageGameState>();
+
+    // 대기 중 로비 이동 등으로 상태가 바뀌었다면 결과 화면을 표시하지 않는다.
+    if (!IsValid(CurrentGameState)
+        || CurrentGameState->GetStagePhase() != EStagePhase::Failed)
+    {
+        return;
+    }
+
+    // 사망 연출 대기 후 게임을 정지한다. 로비 복귀 함수에서 해제한다.
+    if (!UGameplayStatics::SetGamePaused(this, true))
+    {
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("게임오버 처리: 일시정지 요청에 실패했습니다.")
+        );
+    }
+
+    // 퍼즈 요청 후 사망 UI를 표시하도록 알린다.
     OnStageFailed.Broadcast();
 }
 
@@ -273,6 +301,7 @@ void ATheLastPageGameMode::EndPlay(
 
     // 맵 종료 후 예약된 클리어나 이전 플레이어의 사망 콜백이 실행되지 않게 정리한다.
     GetWorldTimerManager().ClearTimer(StageClearDecisionTimerHandle);
+    GetWorldTimerManager().ClearTimer(PlayerDeathTimerHandle);
     if (ATheLastPageCharacter* Player = RegisteredPlayer.Get())
     {
         Player->OnPlayerDied.RemoveDynamic(this, &ATheLastPageGameMode::HandlePlayerDied);

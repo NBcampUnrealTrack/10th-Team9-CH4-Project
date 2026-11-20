@@ -29,10 +29,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnStageFailed);
 UCLASS(abstract)
 class ATheLastPageGameMode : public AGameModeBase
 {
-	GENERATED_BODY()
+    GENERATED_BODY()
 
 public:
-	ATheLastPageGameMode();
+    ATheLastPageGameMode();
 
 public:
 
@@ -87,6 +87,19 @@ private:
 
     UFUNCTION()
     void HandlePlayerDied();
+
+    // 사망 연출 대기 후 게임을 정지하고 실패 UI에 알린다.
+    void FinishPlayerDeath();
+
+    FTimerHandle PlayerDeathTimerHandle;
+
+    // 사망 모션을 보여준 뒤 결과 화면으로 전환하기까지의 대기 시간이다.
+    UPROPERTY(
+        EditDefaultsOnly,
+        Category = "Stage",
+        meta = (ClampMin = "2.0", ClampMax = "10.0")
+    )
+    float PlayerDeathDelay = 2.5f;
 
     // 대상 파괴와 플레이어 사망이 가까운 시점에 발생하면 사망을 우선한다.
     void QueueStageClear(bool bBossClear);
