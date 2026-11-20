@@ -8,6 +8,19 @@ class AMonsterBase;
 class UBoxComponent;
 class UPrimitiveComponent;
 
+USTRUCT(BlueprintType)
+struct FMonsterSpawnEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawn")
+	TSubclassOf<AMonsterBase> MonsterClass;
+
+	// 0이면 이 항목의 스폰을 비활성화한다.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawn", meta = (ClampMin = "0"))
+	int32 SpawnCount = 1;
+};
+
 UCLASS()
 class THELASTPAGE_API AMonsterSpawnVolume : public AActor
 {
@@ -29,7 +42,7 @@ private:
 	);
 
 	// 지정한 수만큼 생성을 시도하고 실제 생성한 수를 반환한다.
-	int32 SpawnMonsters();
+	int32 SpawnMonsters(TSubclassOf<AMonsterBase> ClassToSpawn, int32 Count);
 
 	// 박스 내부의 랜덤 지점에서 바닥을 찾아 몬스터 중심 위치를 구한다.
 	bool FindSpawnLocation(
@@ -41,10 +54,15 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Spawn")
 	TObjectPtr<UBoxComponent> SpawnBounds;
 
-	UPROPERTY(EditAnywhere, Category = "Spawn")
+	// 목록이 있으면 클래스별로 지정한 수만큼 생성한다.
+	UPROPERTY(EditAnywhere, Category = "Spawn", meta = (TitleProperty = "{MonsterClass} x {SpawnCount}"))
+	TArray<FMonsterSpawnEntry> SpawnEntries;
+
+	// 기존 배치 호환용: SpawnEntries가 비어 있을 때만 사용한다.
+	UPROPERTY(EditAnywhere, AdvancedDisplay, Category = "Spawn|Legacy", meta = (ToolTip = "Used only when Spawn Entries is empty."))
 	TSubclassOf<AMonsterBase> MonsterClass;
 
-	UPROPERTY(EditAnywhere, Category = "Spawn", meta = (ClampMin = "1"))
+	UPROPERTY(EditAnywhere, AdvancedDisplay, Category = "Spawn|Legacy", meta = (ClampMin = "1", ToolTip = "Used only when Spawn Entries is empty."))
 	int32 SpawnCount = 5;
 
 	// 바닥이 없거나 다른 액터에 막힌 지점 대신 다른 위치를 시도한다.
