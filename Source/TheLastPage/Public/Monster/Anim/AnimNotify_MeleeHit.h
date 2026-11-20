@@ -42,7 +42,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "MeleeHit") float DamageMultiplier = 1.f;
 
 	// 판정 범위를 디버그 구체로 그릴지. (맞으면 빨강, 빗나가면 초록) 밸런싱 끝나면 끄기.
-	UPROPERTY(EditAnywhere, Category = "MeleeHit") bool bDrawDebug = true;
+	UPROPERTY(EditAnywhere, Category = "MeleeHit") bool bDrawDebug = false;
 
 	// ---- 명중 연출 (비워두면 재생 안 함) ----
 	// 맞은 플레이어 화면 흔들림
