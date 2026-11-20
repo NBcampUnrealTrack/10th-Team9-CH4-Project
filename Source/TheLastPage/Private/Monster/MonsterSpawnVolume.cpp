@@ -54,7 +54,34 @@ void AMonsterSpawnVolume::HandleSpawnBoundsBeginOverlap(
 		return;
 	}
 
-	if (!MonsterClass || SpawnCount <= 0 || MaxSpawnAttempts <= 0)
+	// 새 목록을 설정하지 않은 기존 볼륨은 단일 클래스 설정을 유지한다.
+	TArray<FMonsterSpawnEntry> Entries = SpawnEntries;
+	if (Entries.IsEmpty())
+	{
+		FMonsterSpawnEntry LegacyEntry;
+		LegacyEntry.MonsterClass = MonsterClass;
+		LegacyEntry.SpawnCount = SpawnCount;
+		Entries.Add(LegacyEntry);
+	}
+
+	bool bHasValidEntry = false;
+	for (const FMonsterSpawnEntry& Entry : Entries)
+	{
+		if (Entry.SpawnCount <= 0)
+		{
+			continue;
+		}
+
+		if (!Entry.MonsterClass || Entry.MonsterClass->HasAnyClassFlags(CLASS_Abstract))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: 스폰 목록의 몬스터 클래스가 비어 있거나 추상 클래스입니다."), *GetName());
+			continue;
+		}
+
+		bHasValidEntry = true;
+	}
+
+	if (!bHasValidEntry || MaxSpawnAttempts <= 0)
 	{
 		UE_LOG(
 			LogTemp,
@@ -71,32 +98,41 @@ void AMonsterSpawnVolume::HandleSpawnBoundsBeginOverlap(
 	SpawnBounds->SetGenerateOverlapEvents(false);
 	SpawnBounds->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	const int32 SpawnedCount = SpawnMonsters();
-
-	if (SpawnedCount < SpawnCount)
+	for (const FMonsterSpawnEntry& Entry : Entries)
 	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("%s: 몬스터 %d/%d마리 생성. 바닥 충돌과 공간을 확인하세요."),
-			*GetName(),
-			SpawnedCount,
-			SpawnCount
-		);
+		if (!Entry.MonsterClass || Entry.SpawnCount <= 0
+			|| Entry.MonsterClass->HasAnyClassFlags(CLASS_Abstract))
+		{
+			continue;
+		}
+
+		const int32 SpawnedCount = SpawnMonsters(Entry.MonsterClass, Entry.SpawnCount);
+		if (SpawnedCount < Entry.SpawnCount)
+		{
+			UE_LOG(
+				LogTemp,
+				Warning,
+				TEXT("%s: %s %d/%d마리 생성. 바닥 충돌과 공간을 확인하세요."),
+				*GetName(),
+				*Entry.MonsterClass->GetName(),
+				SpawnedCount,
+				Entry.SpawnCount
+			);
+		}
 	}
 }
 
-int32 AMonsterSpawnVolume::SpawnMonsters()
+int32 AMonsterSpawnVolume::SpawnMonsters(TSubclassOf<AMonsterBase> ClassToSpawn, int32 Count)
 {
 	UWorld* World = GetWorld();
 
-	if (!World || !MonsterClass)
+	if (!World || !ClassToSpawn || Count <= 0)
 	{
 		return 0;
 	}
 
 	const AMonsterBase* DefaultMonster =
-		MonsterClass.GetDefaultObject();
+		ClassToSpawn.GetDefaultObject();
 
 	if (!IsValid(DefaultMonster))
 	{
@@ -111,8 +147,10 @@ int32 AMonsterSpawnVolume::SpawnMonsters()
 		return 0;
 	}
 
-	const float CapsuleHalfHeight =
-		CapsuleComponent->GetScaledCapsuleHalfHeight();
+	// CDO의 ComponentToWorld는 BP 루트 스케일을 반영하지 않을 수 있다.
+	// 실제 생성 시 적용되는 상대 스케일로 계산해야 큰 몬스터가 바닥에 묻히지 않는다.
+	const float CapsuleHalfHeight = CapsuleComponent->GetUnscaledCapsuleHalfHeight()
+		* CapsuleComponent->GetRelativeScale3D().GetAbsMin();
 
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.Owner = this;
@@ -129,7 +167,7 @@ int32 AMonsterSpawnVolume::SpawnMonsters()
 
 	int32 SpawnedCount = 0;
 
-	for (int32 MonsterIndex = 0; MonsterIndex < SpawnCount; ++MonsterIndex)
+	for (int32 MonsterIndex = 0; MonsterIndex < Count; ++MonsterIndex)
 	{
 		for (int32 AttemptIndex = 0;
 			AttemptIndex < MaxSpawnAttempts;
@@ -144,7 +182,7 @@ int32 AMonsterSpawnVolume::SpawnMonsters()
 
 			AMonsterBase* SpawnedMonster =
 				World->SpawnActor<AMonsterBase>(
-					MonsterClass,
+					ClassToSpawn,
 					SpawnLocation,
 					SpawnRotation,
 					SpawnParameters
