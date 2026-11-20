@@ -447,16 +447,16 @@ bool UTheLastPageGameInstance::IsSkillUnlocked(
     switch (Skill)
     {
     case EPlayerSkill::Heal:
-        return MainQuestStageIndex >= 1;
+        return true;
 
     case EPlayerSkill::AreaAttack:
-        return MainQuestStageIndex >= 2;
+        return MainQuestStageIndex >= 1;
 
     case EPlayerSkill::SingleAttack:
-        return MainQuestStageIndex >= 3;
+        return MainQuestStageIndex >= 2;
 
     case EPlayerSkill::WideAttack:
-        return MainQuestStageIndex >= 4;
+        return MainQuestStageIndex >= 3;
 
     default:
         return false;

@@ -158,7 +158,7 @@ public:
     UFUNCTION(BlueprintPure, Category = "Save Game")
     bool HasSaveData() const;
 
-    // 메인 퀘스트 완료 보고 진행도에 따라 스킬 해금 여부를 반환한다.
+    // 회복 스킬은 기본 해금 상태, 나머지는 메인 퀘스트 완료 보고 진행도로 판단한다.
     UFUNCTION(BlueprintPure, Category = "Skill Unlock")
     bool IsSkillUnlocked(EPlayerSkill Skill) const;
 
