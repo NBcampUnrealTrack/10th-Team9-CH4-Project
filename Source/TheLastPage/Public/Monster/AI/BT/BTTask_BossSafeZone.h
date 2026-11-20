@@ -70,7 +70,7 @@ protected:
 
 	// 폭발 순간 판정 범위를 디버그로 그릴지
 	UPROPERTY(EditAnywhere, Category = "SafeZone")
-	bool bDrawDebug = true;
+	bool bDrawDebug = false;
 
 private:
 	// 안전지대 위치를 랜덤으로 고름. (월드 좌표, 바닥 높이)
