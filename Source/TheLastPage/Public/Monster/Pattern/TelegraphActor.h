@@ -104,7 +104,7 @@ protected:
 
 	// 판정 순간에 범위를 디버그 원으로 그릴지 (맞으면 빨강, 빗나가면 초록)
 	UPROPERTY(EditDefaultsOnly, Category = "Telegraph")
-	bool bDrawDebug = true;
+	bool bDrawDebug = false;
 
 	// ---- 연출 (비워두면 재생 안 함) ----
 	// 경고가 시작될 때 사운드

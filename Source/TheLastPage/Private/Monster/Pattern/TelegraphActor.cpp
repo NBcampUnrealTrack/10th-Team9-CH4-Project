@@ -112,8 +112,7 @@ void ATelegraphActor::Tick(float DeltaSeconds)
 		OnBurstTriggered(Shape, HalfLength * 2.f, HalfWidth * 2.f, Radius, HalfAngleDeg);
 
 		// 폭발 연출 (표시 전용 텔레그래프는 BP에서 칸을 비워두면 재생 안 됨)
-		UMonsterFXLibrary::PlayFXAtLocation(this, ExplodeEffect, ExplodeSound,
-			GetActorLocation(), GetActorRotation(), ExplodeEffectScale);
+		UMonsterFXLibrary::PlayFXAtLocation(this, ExplodeEffect, ExplodeSound, GetActorLocation(), GetActorRotation(), ExplodeEffectScale);
 
 		UMonsterFXLibrary::ShakeAtLocation(this, ExplodeCameraShake, GetActorLocation(), ShakeInnerRadius, ShakeOuterRadius);
 
@@ -168,8 +167,7 @@ void ATelegraphActor::ApplyHit()
 
 	TArray<FOverlapResult> Overlaps;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(TelegraphHit), false, GetInstigator());
-	World->OverlapMultiByObjectType(Overlaps, Center, GetActorQuat(), FCollisionObjectQueryParams(ECC_Pawn),
-		QueryShape, Params);
+	World->OverlapMultiByObjectType(Overlaps, Center, GetActorQuat(), FCollisionObjectQueryParams(ECC_Pawn), QueryShape, Params);
 
 	// 2. 후보 중 실제로 범위 안에 있는 대상에게만 데미지
 	TSet<AActor*> HitActors;
