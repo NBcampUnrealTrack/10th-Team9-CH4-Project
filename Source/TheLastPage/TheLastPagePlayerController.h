@@ -29,7 +29,7 @@ protected:
 	float ShortPressThreshold;
 
 	/** FX Class that we will spawn when clicking */
-	UPROPERTY(EditAnywhere, Category="Input")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input")
 	UNiagaraSystem* FXCursor;
 
 	/** MappingContext */
@@ -55,6 +55,15 @@ protected:
 
 	/** Time that the click input has been pressed */
 	float FollowTime = 0.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> DashAction = nullptr;
+
+	// 입력을 받은 캐릭터의 대시 컴포넌트에 실행 요청
+	void HandleDash();
+
+	// 기존 이동 명령을 차단할지 판단하기 위해 대시 상태 확인
+	bool IsCharacterDashing() const;
 
 public:
 
